@@ -2,6 +2,7 @@ package mongo
 
 import (
 	"context"
+	"movie-app/models"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -450,6 +451,75 @@ func EnsureMenuIndexes(
 			Options: options.Index().
 				SetUnique(true).
 				SetName("unique_menu_location"),
+		},
+	}
+
+	_, err := collection.Indexes().CreateMany(ctx, indexes)
+
+	return err
+}
+
+// Report indexes
+
+func EnsureReportIndexes(
+	ctx context.Context,
+	db *mongodriver.Database,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	collection := db.Collection("reports")
+
+	indexes := []mongodriver.IndexModel{
+		{
+			Keys: bson.D{
+				{Key: "report_code", Value: 1},
+			},
+			Options: options.Index().
+				SetUnique(true).
+				SetName("unique_report_code"),
+		},
+		{
+			Keys: bson.D{
+				{Key: "reporter_id", Value: 1},
+				{Key: "target_type", Value: 1},
+				{Key: "target_id", Value: 1},
+			},
+			Options: options.Index().
+				SetUnique(true).
+				SetName("unique_open_user_target_report").
+				SetPartialFilterExpression(bson.M{
+					"status": bson.M{
+						"$in": bson.A{
+							models.ReportStatusPending,
+							models.ReportStatusUnderReview,
+						},
+					},
+				}),
+		},
+		{
+			Keys: bson.D{
+				{Key: "status", Value: 1},
+				{Key: "created_at", Value: -1},
+			},
+			Options: options.Index().
+				SetName("report_status_created_at"),
+		},
+		{
+			Keys: bson.D{
+				{Key: "target_type", Value: 1},
+				{Key: "target_id", Value: 1},
+			},
+			Options: options.Index().
+				SetName("report_target"),
+		},
+		{
+			Keys: bson.D{
+				{Key: "target_owner_id", Value: 1},
+				{Key: "created_at", Value: -1},
+			},
+			Options: options.Index().
+				SetName("report_target_owner_created_at"),
 		},
 	}
 

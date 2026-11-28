@@ -89,6 +89,7 @@ func NewRouter(
 	reviewRepository := mongorepo.NewReviewRepository(database)
 	emailVerificationRepository := mongorepo.NewEmailVerificationRepository(database)
 	passwordResetRepo := mongorepo.NewPasswordResetRepository(database)
+	reportRepository := mongorepo.NewReportRepository(database)
 	emailService := services.NewEmailService(cfg)
 	emailVerificationService := services.NewEmailVerificationService(
 		userRepository,
@@ -104,6 +105,12 @@ func NewRouter(
 		totpService,
 		emailVerificationService,
 		cfg,
+	)
+
+	reportService := services.NewReportService(
+		reportRepository,
+		userRepository,
+		reviewRepository,
 	)
 
 	// Initialize application settings.
@@ -193,7 +200,7 @@ func NewRouter(
 
 	modWordService := services.NewModerationWordService(modWordRepo)
 	modWordHandler := handler.NewModerationWordHandler(modWordService)
-
+	reportHandler := handler.NewReportHandler(reportService)
 	startupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -376,6 +383,15 @@ func NewRouter(
 			authHandler.SendVerificationEmail,
 		)
 
+		// User report submission (max 10 per 24 hours)
+		reportLimiter := middleware.NewRateLimiter(10, 24*time.Hour)
+		protected.POST(
+			"/reports",
+			authMiddleware,
+			reportLimiter.Middleware(middleware.RateLimitKeyByUserID),
+			reportHandler.CreateReport,
+		)
+
 		// Bookmarks
 		bookmarks := protected.Group("/bookmarks")
 		{
@@ -484,6 +500,11 @@ func NewRouter(
 		authMiddleware,
 		auth.RequireRoles("admin"),
 	)
+
+	// Admin reports
+	admin.GET("/reports", reportHandler.ListAdminReports)
+	admin.GET("/reports/:id", reportHandler.GetAdminReport)
+	admin.PATCH("/reports/:id/status", reportHandler.ResolveReport)
 
 	// Admin pages
 	admin.POST("/pages", pageHandler.Create)

@@ -85,4 +85,11 @@ var (
 	ErrInvalidMediaType       = errors.New("invalid media type")
 	ErrInvalidBookmarkPayload = errors.New("invalid bookmark payload")
 	ErrBookmarkNotFound       = errors.New("bookmark not found")
+
+	// Reports
+	ErrInvalidReportInput   = errors.New("invalid report input")
+	ErrReportTargetNotFound = errors.New("reported target not found")
+	ErrSelfReportNotAllowed = errors.New("you cannot report your own content or profile")
+	ErrDuplicateOpenReport  = errors.New("you already have an open report for this item")
+	ErrReportNotFound       = errors.New("report not found")
 )
