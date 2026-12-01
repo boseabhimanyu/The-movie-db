@@ -120,17 +120,20 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-zinc-800 text-xs font-bold text-amber-300">
-                      {getInitials(review.user.name || review.user.username)}
-                    </div>
+                    <Link
+                      href={`/users/${review.user.username}`}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-zinc-800 text-xs font-bold text-amber-300 transition hover:border-amber-400/40"
+                    >
+                      {getInitials(review.user.username)}
+                    </Link>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-white">
-                          {review.user.name}
-                        </span>
-                        <span className="text-xs text-zinc-500">
+                        <Link
+                          href={`/users/${review.user.username}`}
+                          className="text-sm font-semibold text-white transition hover:text-amber-300"
+                        >
                           @{review.user.username}
-                        </span>
+                        </Link>
                         {review.isOwner && (
                           <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
                             You
@@ -216,35 +219,35 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
                     )}
 
                     {!review.isOwner && (
-                   <div className="flex items-center gap-2">
-                     <button
-                       type="button"
-                       onClick={() => onToggleHelpful(review.id)}
-                       disabled={Boolean(helpfulPending[review.id])}
-                       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                         review.isHelpful
-                           ? "border-amber-400/40 bg-amber-400/15 text-amber-300"
-                           : "border-white/10 bg-zinc-900 text-zinc-400 hover:border-white/25 hover:text-zinc-200"
-                       }`}
-                     >
-                       <span>👍</span>
-                       <span>Helpful</span>
-                       <span className="text-zinc-500">
-                         ({review.helpfulCount})
-                       </span>
-                     </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onToggleHelpful(review.id)}
+                          disabled={Boolean(helpfulPending[review.id])}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                            review.isHelpful
+                              ? "border-amber-400/40 bg-amber-400/15 text-amber-300"
+                              : "border-white/10 bg-zinc-900 text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                          }`}
+                        >
+                          <span>👍</span>
+                          <span>Helpful</span>
+                          <span className="text-zinc-500">
+                            ({review.helpfulCount})
+                          </span>
+                        </button>
 
-                     <button
-                       type="button"
-                       onClick={() => handleOpenReport(review)}
-                       title="Report review"
-                       className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
-                     >
-                       <Flag size={13} />
-                       <span>Report</span>
-                     </button>
-                   </div>
-                 )}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenReport(review)}
+                          title="Report review"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
+                        >
+                          <Flag size={13} />
+                          <span>Report</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </article>
