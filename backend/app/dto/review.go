@@ -23,7 +23,7 @@ type ReviewAuthorResponse struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Username string `json:"username"`
-	// Avatar   string `json:"avatar"`
+	Avatar   string `json:"avatar"`
 }
 
 type ReviewMediaSummary struct {

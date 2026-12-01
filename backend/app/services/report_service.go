@@ -89,12 +89,11 @@ func (s *ReportService) CreateReport(
 		}
 		targetOwnerOID = targetUser.ID
 		snapshot = bson.M{
-			"username":   targetUser.Username,
-			"firstName":  targetUser.FirstName,
-			"lastName":   targetUser.LastName,
-			"bio":        targetUser.Bio,
-			"profilePic": targetUser.ProfilePic,
-			"status":     targetUser.Status,
+			"username":  targetUser.Username,
+			"firstName": targetUser.FirstName,
+			"lastName":  targetUser.LastName,
+			"bio":       targetUser.Bio,
+			"status":    targetUser.Status,
 		}
 
 	case models.ReportTargetReview:

@@ -73,7 +73,7 @@ func NewRouter(
 		middleware.Logger(),
 	)
 
-	r.Static("/Uploads", "./Uploads")
+	// r.Static("/Uploads", "./Uploads")
 
 	// ------------------------------------------------------------------
 	// Dependencies
@@ -373,8 +373,6 @@ func NewRouter(
 		protected.PATCH("/password", authHandler.ChangePassword)
 		protected.POST("/logout", authHandler.Logout)
 		protected.PATCH("/me", userHandler.UpdateProfile)
-		protected.PATCH("/me/image", userHandler.UpdateProfilePic)
-		protected.DELETE("/me/image", userHandler.RemoveProfilePic)
 		protected.GET("/settings", settingsHandler.GetCustomerSettings)
 		protected.GET("/me", userHandler.Me)
 		protected.POST(
@@ -463,8 +461,6 @@ func NewRouter(
 	adminRoutes.PATCH("/:id/status", userHandler.UpdateUserStatus)
 	adminRoutes.PATCH("/:id/password", userHandler.ChangeUserPassword)
 	adminRoutes.POST("/:id/2fa/reset", authHandler.AdminResetTwoFactor)
-	// adminRoutes.PATCH("/:id/image", userHandler.UpdateCustomerProfilePic)
-	adminRoutes.DELETE("/:id/image", userHandler.RemoveCustomerProfilePic)
 
 	// ------------------------------------------------------------------
 	// Application settings
