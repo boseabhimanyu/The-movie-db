@@ -10,7 +10,6 @@ import (
 	"movie-app/repository"
 	"movie-app/sanitizer"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -430,18 +429,12 @@ func (s *ReviewService) hydrateReviews(
 		author, ok := authorCache[authorID]
 		if !ok {
 			author = dto.ReviewAuthorResponse{
-				ID:   authorID,
-				Name: "Member",
+				ID:       authorID,
+				Username: "member",
 			}
 			if s.userRepo != nil {
-				if u, err := s.userRepo.FindByID(ctx, authorID); err == nil && u != nil {
-					if displayName := formatAuthorDisplayName(u.FirstName, u.LastName); displayName != "" {
-						author.Name = displayName
-					} else if u.Username != "" {
-						author.Name = u.Username
-					}
+				if u, err := s.userRepo.FindByID(ctx, authorID); err == nil && u != nil && u.Username != "" {
 					author.Username = u.Username
-					// author.Avatar = u.ProfilePic
 				}
 			}
 			authorCache[authorID] = author
@@ -524,25 +517,4 @@ func (s *ReviewService) lookupMediaSummary(
 		}
 	}
 	return nil
-}
-
-func formatAuthorDisplayName(firstName, lastName string) string {
-	first := strings.TrimSpace(firstName)
-	last := strings.TrimSpace(lastName)
-
-	if first == "" && last == "" {
-		return ""
-	}
-
-	var parts []string
-	if first != "" {
-		r, size := utf8.DecodeRuneInString(first)
-		parts = append(parts, string(unicode.ToUpper(r))+first[size:])
-	}
-	if last != "" {
-		r, _ := utf8.DecodeRuneInString(last)
-		parts = append(parts, string(unicode.ToUpper(r))+".")
-	}
-
-	return strings.Join(parts, " ")
 }

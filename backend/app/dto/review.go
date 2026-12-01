@@ -21,7 +21,6 @@ type PatchReviewRequest struct {
 
 type ReviewAuthorResponse struct {
 	ID       string `json:"id"`
-	Name     string `json:"name"`
 	Username string `json:"username"`
 	Avatar   string `json:"avatar"`
 }
