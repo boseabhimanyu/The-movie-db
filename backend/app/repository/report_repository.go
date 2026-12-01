@@ -23,6 +23,7 @@ type ReportRepository interface {
 	FindByID(ctx context.Context, id string) (*models.Report, error)
 	FindByCode(ctx context.Context, code string) (*models.Report, error)
 	HasOpenReport(ctx context.Context, reporterID string, targetType models.ReportTargetType, targetID string) (bool, error)
+	CountRecentByReporter(ctx context.Context, reporterID string, since time.Time) (int64, error)
 	CountOpenByTarget(ctx context.Context, targetType models.ReportTargetType, targetID bson.ObjectID) (int64, error)
 	List(ctx context.Context, filter ReportFilter) ([]models.Report, int64, error)
 	UpdateResolution(

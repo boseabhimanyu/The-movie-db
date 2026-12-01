@@ -11,8 +11,11 @@ async function getDashboardData() {
     const cookieStore = await cookies();
     const cookieHeader = cookieStore.toString();
 
-    const [customersRes, pagesRes, menusRes, healthRes] = await Promise.allSettled([
+    const [customersRes, reportsRes, pagesRes, menusRes, healthRes] = await Promise.allSettled([
       api.get("/customers?limit=1", {
+        headers: { Cookie: cookieHeader },
+      }),
+      api.get("/admin/reports?status=pending&limit=1", {
         headers: { Cookie: cookieHeader },
       }),
       api.get("/admin/pages?limit=1", {
@@ -24,26 +27,35 @@ async function getDashboardData() {
       axios.get(`${process.env.NEXT_PUBLIC_HEALTH_URL}/health`),
     ]);
 
-    const userCount = 
-      customersRes.status === "fulfilled" 
+    const userCount =
+      customersRes.status === "fulfilled"
         ? customersRes.value.data.pagination?.total ?? "—"
         : "Error";
 
-    const pageCount = 
-      pagesRes.status === "fulfilled" 
+    const pendingReportsCount =
+      reportsRes.status === "fulfilled"
+        ? reportsRes.value.data.pagination?.total ?? "—"
+        : "Error";
+
+    const pageCount =
+      pagesRes.status === "fulfilled"
         ? pagesRes.value.data.pagination?.total ?? "—"
         : "Error";
 
-    const menuCount = 
+    const menuCount =
       menusRes.status === "fulfilled" && Array.isArray(menusRes.value.data.menus)
         ? Math.min(menusRes.value.data.menus.length, 3)
         : "Error";
 
-    const systemStatus = 
+    const systemStatus =
       healthRes.status === "fulfilled" ? "Online" : "Offline";
 
     return {
       users: typeof userCount === "number" ? userCount.toLocaleString() : userCount,
+      pendingReports:
+        typeof pendingReportsCount === "number"
+          ? pendingReportsCount.toLocaleString()
+          : pendingReportsCount,
       pages: typeof pageCount === "number" ? pageCount.toLocaleString() : pageCount,
       menus: typeof menuCount === "number" ? menuCount.toLocaleString() : menuCount,
       systemStatus,
@@ -52,6 +64,7 @@ async function getDashboardData() {
     console.error("Failed to fetch dashboard data:", error);
     return {
       users: "Error",
+      pendingReports: "Error",
       pages: "Error",
       menus: "Error",
       systemStatus: "Degraded",
@@ -90,11 +103,17 @@ export default async function DashboardPage() {
         </div>
 
         {/* Dynamic Metric Cards */}
-        <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <DashboardCard
             title="Users"
             value={stats.users}
             description="Total registered users"
+          />
+
+          <DashboardCard
+            title="Open Reports"
+            value={stats.pendingReports}
+            description="Pending moderation queue"
           />
 
           <DashboardCard
@@ -144,6 +163,14 @@ export default async function DashboardPage() {
                   transition hover:bg-slate-700"
               >
                 Navigation Menus
+              </Link>
+              <Link
+                href="/dashboard/reports"
+                className="rounded-lg border border-slate-200
+                  px-4 py-2.5 text-center text-sm font-medium text-slate-700
+                  transition hover:bg-slate-50"
+              >
+                Reports
               </Link>
             </div>
           </div>

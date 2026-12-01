@@ -109,10 +109,10 @@ func NewRouter(
 
 	reportService := services.NewReportService(
 		reportRepository,
-		userRepository,
 		reviewRepository,
+		userRepository,
+		settingsService,
 	)
-
 	// Initialize application settings.
 	settingsCtx, cancel := context.WithTimeout(
 		context.Background(),

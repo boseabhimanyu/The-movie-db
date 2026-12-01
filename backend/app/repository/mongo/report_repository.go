@@ -6,6 +6,7 @@ import (
 	"movie-app/apperrors"
 	"movie-app/models"
 	"movie-app/repository"
+	"regexp"
 	"strings"
 	"time"
 
@@ -128,8 +129,13 @@ func (r *reportRepository) List(
 			return []models.Report{}, 0, nil
 		}
 	}
+
 	if s := strings.TrimSpace(filter.Search); s != "" {
-		query["reportCode"] = bson.M{"$regex": strings.ToUpper(s), "$options": "i"}
+		escaped := regexp.QuoteMeta(s)
+		query["$or"] = bson.A{
+			bson.M{"report_code": bson.M{"$regex": escaped, "$options": "i"}},
+			bson.M{"reportCode": bson.M{"$regex": escaped, "$options": "i"}},
+		}
 	}
 
 	total, err := r.col.CountDocuments(ctx, query)
@@ -245,4 +251,20 @@ func CalcTotalPages(total int64, limit int) int {
 		return 1
 	}
 	return int(math.Ceil(float64(total) / float64(limit)))
+}
+
+func (r *reportRepository) CountRecentByReporter(
+	ctx context.Context,
+	reporterID string,
+	since time.Time,
+) (int64, error) {
+	reporterOID, err := bson.ObjectIDFromHex(reporterID)
+	if err != nil {
+		return 0, err
+	}
+
+	return r.col.CountDocuments(ctx, bson.M{
+		"reporter_id": reporterOID,
+		"created_at":  bson.M{"$gte": since},
+	})
 }

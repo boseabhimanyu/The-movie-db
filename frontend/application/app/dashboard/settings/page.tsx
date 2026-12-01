@@ -19,6 +19,7 @@ type Settings = {
   login_with_username: boolean;
   login_with_phone: boolean;
   unverified_max_reviews: number;
+  daily_report_limit: number;
   menu_max_depth: MenuMaxDepth;
 };
 
@@ -29,6 +30,7 @@ const defaultSettings: Settings = {
   login_with_username: false,
   login_with_phone: false,
   unverified_max_reviews: 3,
+  daily_report_limit: 10,
   menu_max_depth: {
     top: 1,
     left: 1,
@@ -37,11 +39,9 @@ const defaultSettings: Settings = {
 };
 
 const REVIEW_LIMIT_PRESETS = [0, 1, 2, 3, 5, 10, 20, 50];
+const REPORT_LIMIT_PRESETS = [0, 3, 5, 10, 15, 25, 50];
 
-function getErrorMessage(
-  error: unknown,
-  fallback: string,
-) {
+function getErrorMessage(error: unknown, fallback: string) {
   if (axios.isAxiosError(error)) {
     return (
       error.response?.data?.error ??
@@ -75,9 +75,7 @@ function ToggleRow({
       <div className="min-w-0">
         <p
           className={`text-sm font-medium ${
-            enabled
-              ? "text-green-900"
-              : "text-red-900"
+            enabled ? "text-green-900" : "text-red-900"
           }`}
         >
           {label}
@@ -86,9 +84,7 @@ function ToggleRow({
         {description && (
           <p
             className={`mt-1 text-sm ${
-              enabled
-                ? "text-green-800/70"
-                : "text-red-800/70"
+              enabled ? "text-green-800/70" : "text-red-800/70"
             }`}
           >
             {description}
@@ -101,16 +97,12 @@ function ToggleRow({
         onChange={onChange}
         aria-label={label}
         className={`group relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition ${
-          enabled
-            ? "bg-green-500/80"
-            : "bg-red-400/80"
+          enabled ? "bg-green-500/80" : "bg-red-400/80"
         }`}
       >
         <span
           className={`inline-block size-6 rounded-full bg-white shadow-md transition-transform ${
-            enabled
-              ? "translate-x-7"
-              : "translate-x-1"
+            enabled ? "translate-x-7" : "translate-x-1"
           }`}
         />
       </Switch>
@@ -129,63 +121,36 @@ function MenuDepthSelect({
 }) {
   return (
     <label className="block">
-      <span className="text-sm font-medium text-zinc-800">
-        {label}
-      </span>
+      <span className="text-sm font-medium text-zinc-800">{label}</span>
 
       <select
         value={value}
-        onChange={(event) =>
-          onChange(
-            Number(event.target.value),
-          )
-        }
+        onChange={(event) => onChange(Number(event.target.value))}
         className="mt-2 h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/60"
       >
-        {[1, 2, 3, 4, 5].map(
-          (depth) => (
-            <option
-              key={depth}
-              value={depth}
-            >
-              {depth}
-            </option>
-          ),
-        )}
+        {[1, 2, 3, 4, 5].map((depth) => (
+          <option key={depth} value={depth}>
+            {depth}
+          </option>
+        ))}
       </select>
     </label>
   );
 }
 
 export default function SettingsPage() {
-  const { showNotification } =
-    useNotification();
+  const { showNotification } = useNotification();
 
-  const [settings, setSettings] =
-    useState<Settings>(
-      defaultSettings,
-    );
-
-  const [
-    originalSettings,
-    setOriginalSettings,
-  ] = useState<Settings>(
-    defaultSettings,
-  );
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [saving, setSaving] =
-    useState(false);
+  const [settings, setSettings] = useState<Settings>(defaultSettings);
+  const [originalSettings, setOriginalSettings] =
+    useState<Settings>(defaultSettings);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     async function loadSettings() {
       try {
-        const response =
-          await api.get<Settings>(
-            "/admin/settings",
-          );
+        const response = await api.get<Settings>("/admin/settings");
 
         const loaded: Settings = {
           ...defaultSettings,
@@ -194,16 +159,17 @@ export default function SettingsPage() {
             typeof response.data?.unverified_max_reviews === "number"
               ? response.data.unverified_max_reviews
               : defaultSettings.unverified_max_reviews,
+          daily_report_limit:
+            typeof response.data?.daily_report_limit === "number"
+              ? response.data.daily_report_limit
+              : defaultSettings.daily_report_limit,
         };
 
         setSettings(loaded);
         setOriginalSettings(loaded);
       } catch (error) {
         showNotification(
-          getErrorMessage(
-            error,
-            "Unable to load settings.",
-          ),
+          getErrorMessage(error, "Unable to load settings."),
           "error",
         );
       } finally {
@@ -224,10 +190,7 @@ export default function SettingsPage() {
     }));
   }
 
-  function updateMenuDepth(
-    key: keyof MenuMaxDepth,
-    value: number,
-  ) {
+  function updateMenuDepth(key: keyof MenuMaxDepth, value: number) {
     setSettings((current) => ({
       ...current,
       menu_max_depth: {
@@ -251,10 +214,22 @@ export default function SettingsPage() {
     updateSetting("unverified_max_reviews", Math.max(0, parsed));
   }
 
+  function handleDailyReportLimitChange(rawValue: string) {
+    if (rawValue === "") {
+      updateSetting("daily_report_limit", 0);
+      return;
+    }
+
+    const parsed = Number.parseInt(rawValue, 10);
+    if (Number.isNaN(parsed)) {
+      return;
+    }
+
+    updateSetting("daily_report_limit", Math.max(0, parsed));
+  }
+
   function handleCancel() {
-    setSettings(
-      originalSettings,
-    );
+    setSettings(originalSettings);
   }
 
   async function handleSave() {
@@ -267,13 +242,13 @@ export default function SettingsPage() {
           0,
           Math.floor(settings.unverified_max_reviews || 0),
         ),
+        daily_report_limit: Math.max(
+          0,
+          Math.floor(settings.daily_report_limit || 0),
+        ),
       };
 
-      const response =
-        await api.patch(
-          "/admin/settings",
-          payload,
-        );
+      const response = await api.patch("/admin/settings", payload);
 
       const updatedSettings: Settings = {
         ...payload,
@@ -281,21 +256,15 @@ export default function SettingsPage() {
       };
 
       setSettings(updatedSettings);
-      setOriginalSettings(
-        updatedSettings,
-      );
+      setOriginalSettings(updatedSettings);
 
       showNotification(
-        response.data?.message ??
-          "Settings updated successfully.",
+        response.data?.message ?? "Settings updated successfully.",
         "success",
       );
     } catch (error) {
       showNotification(
-        getErrorMessage(
-          error,
-          "Unable to update settings.",
-        ),
+        getErrorMessage(error, "Unable to update settings."),
         "error",
       );
     } finally {
@@ -307,9 +276,7 @@ export default function SettingsPage() {
     return (
       <main className="p-4 sm:p-6 lg:p-8">
         <div className="glass rounded-3xl p-6">
-          <p className="text-sm text-zinc-600">
-            Loading settings...
-          </p>
+          <p className="text-sm text-zinc-600">Loading settings...</p>
         </div>
       </main>
     );
@@ -318,13 +285,14 @@ export default function SettingsPage() {
   const isPresetValue = REVIEW_LIMIT_PRESETS.includes(
     settings.unverified_max_reviews,
   );
+  const isReportPresetValue = REPORT_LIMIT_PRESETS.includes(
+    settings.daily_report_limit,
+  );
 
   return (
     <main className="p-4 sm:p-6 lg:p-8">
       <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Settings
-        </h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
 
         <p className="mt-1 text-sm text-zinc-600">
           Manage application settings.
@@ -334,9 +302,7 @@ export default function SettingsPage() {
       <div className="space-y-6">
         <section className="glass rounded-3xl p-5 sm:p-6">
           <div>
-            <h2 className="text-base font-semibold">
-              Registration
-            </h2>
+            <h2 className="text-base font-semibold">Registration</h2>
 
             <p className="mt-1 text-sm text-zinc-600">
               Control whether new users can register.
@@ -347,14 +313,9 @@ export default function SettingsPage() {
             <ToggleRow
               label="Registration"
               description="Allow new users to create an account."
-              enabled={
-                settings.registration_enabled
-              }
+              enabled={settings.registration_enabled}
               onChange={(value) =>
-                updateSetting(
-                  "registration_enabled",
-                  value,
-                )
+                updateSetting("registration_enabled", value)
               }
             />
           </div>
@@ -362,54 +323,34 @@ export default function SettingsPage() {
 
         <section className="glass rounded-3xl p-5 sm:p-6">
           <div>
-            <h2 className="text-base font-semibold">
-              Login methods
-            </h2>
+            <h2 className="text-base font-semibold">Login methods</h2>
 
             <p className="mt-1 text-sm text-zinc-600">
-              Choose which identifiers users can use to
-              sign in.
+              Choose which identifiers users can use to sign in.
             </p>
           </div>
 
           <div className="mt-5 space-y-3">
             <ToggleRow
               label="Primary email"
-              enabled={
-                settings.login_with_primary_email
-              }
+              enabled={settings.login_with_primary_email}
               onChange={(value) =>
-                updateSetting(
-                  "login_with_primary_email",
-                  value,
-                )
+                updateSetting("login_with_primary_email", value)
               }
             />
 
             <ToggleRow
               label="Username"
-              enabled={
-                settings.login_with_username
-              }
+              enabled={settings.login_with_username}
               onChange={(value) =>
-                updateSetting(
-                  "login_with_username",
-                  value,
-                )
+                updateSetting("login_with_username", value)
               }
             />
 
             <ToggleRow
               label="Phone"
-              enabled={
-                settings.login_with_phone
-              }
-              onChange={(value) =>
-                updateSetting(
-                  "login_with_phone",
-                  value,
-                )
-              }
+              enabled={settings.login_with_phone}
+              onChange={(value) => updateSetting("login_with_phone", value)}
             />
           </div>
         </section>
@@ -421,8 +362,8 @@ export default function SettingsPage() {
             </h2>
 
             <p className="mt-1 text-sm text-zinc-600">
-              Control whether two-factor authentication is
-              enabled for the application.
+              Control whether two-factor authentication is enabled for the
+              application.
             </p>
           </div>
 
@@ -430,14 +371,9 @@ export default function SettingsPage() {
             <ToggleRow
               label="Two-factor authentication"
               description="Enable the application's 2FA configuration."
-              enabled={
-                settings.two_factor_enabled
-              }
+              enabled={settings.two_factor_enabled}
               onChange={(value) =>
-                updateSetting(
-                  "two_factor_enabled",
-                  value,
-                )
+                updateSetting("two_factor_enabled", value)
               }
             />
           </div>
@@ -470,10 +406,7 @@ export default function SettingsPage() {
                 onChange={(event) => {
                   const val = event.target.value;
                   if (val !== "custom") {
-                    updateSetting(
-                      "unverified_max_reviews",
-                      Number(val),
-                    );
+                    updateSetting("unverified_max_reviews", Number(val));
                   }
                 }}
                 className="mt-2 h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/60"
@@ -505,9 +438,7 @@ export default function SettingsPage() {
                 inputMode="numeric"
                 value={settings.unverified_max_reviews}
                 onChange={(event) =>
-                  handleUnverifiedMaxReviewsChange(
-                    event.target.value,
-                  )
+                  handleUnverifiedMaxReviewsChange(event.target.value)
                 }
                 className="mt-2 h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/60"
               />
@@ -518,53 +449,96 @@ export default function SettingsPage() {
         <section className="glass rounded-3xl p-5 sm:p-6">
           <div>
             <h2 className="text-base font-semibold">
-              Menu depth
+              Reporting &amp; moderation
             </h2>
 
             <p className="mt-1 text-sm text-zinc-600">
-              Set the maximum nesting depth for each menu
-              position.
+              Set the maximum number of reports a user can submit within a
+              24-hour window.
+            </p>
+          </div>
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-sm font-medium text-zinc-800">
+                Quick preset
+              </span>
+
+              <select
+                value={
+                  isReportPresetValue
+                    ? String(settings.daily_report_limit)
+                    : "custom"
+                }
+                onChange={(event) => {
+                  const val = event.target.value;
+                  if (val !== "custom") {
+                    updateSetting("daily_report_limit", Number(val));
+                  }
+                }}
+                className="mt-2 h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/60"
+              >
+                {REPORT_LIMIT_PRESETS.map((preset) => (
+                  <option key={preset} value={preset}>
+                    {preset === 0
+                      ? "0 (Disable reporting)"
+                      : `${preset} ${preset === 1 ? "report" : "reports"} / 24h`}
+                  </option>
+                ))}
+                {!isReportPresetValue && (
+                  <option value="custom">
+                    Custom ({settings.daily_report_limit})
+                  </option>
+                )}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="text-sm font-medium text-zinc-800">
+                Max daily reports (manual entry)
+              </span>
+
+              <input
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                value={settings.daily_report_limit}
+                onChange={(event) =>
+                  handleDailyReportLimitChange(event.target.value)
+                }
+                className="mt-2 h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/60"
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className="glass rounded-3xl p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold">Menu depth</h2>
+
+            <p className="mt-1 text-sm text-zinc-600">
+              Set the maximum nesting depth for each menu position.
             </p>
           </div>
 
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
             <MenuDepthSelect
               label="Top"
-              value={
-                settings.menu_max_depth.top
-              }
-              onChange={(value) =>
-                updateMenuDepth(
-                  "top",
-                  value,
-                )
-              }
+              value={settings.menu_max_depth.top}
+              onChange={(value) => updateMenuDepth("top", value)}
             />
 
             <MenuDepthSelect
               label="Left"
-              value={
-                settings.menu_max_depth.left
-              }
-              onChange={(value) =>
-                updateMenuDepth(
-                  "left",
-                  value,
-                )
-              }
+              value={settings.menu_max_depth.left}
+              onChange={(value) => updateMenuDepth("left", value)}
             />
 
             <MenuDepthSelect
               label="Bottom"
-              value={
-                settings.menu_max_depth.bottom
-              }
-              onChange={(value) =>
-                updateMenuDepth(
-                  "bottom",
-                  value,
-                )
-              }
+              value={settings.menu_max_depth.bottom}
+              onChange={(value) => updateMenuDepth("bottom", value)}
             />
           </div>
         </section>
@@ -585,9 +559,7 @@ export default function SettingsPage() {
             disabled={saving}
             className="h-11 rounded-xl bg-zinc-900 px-5 text-sm font-medium text-white shadow-lg shadow-black/10 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving
-              ? "Saving..."
-              : "Save changes"}
+            {saving ? "Saving..." : "Save changes"}
           </button>
         </div>
       </div>

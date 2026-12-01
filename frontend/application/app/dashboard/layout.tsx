@@ -22,11 +22,12 @@ export default async function DashboardLayout({
   const pathname = headersList.get("x-invoke-path") || headersList.get("referer") || "";
   
   // Define routes that require admin privileges
-  const adminOnlyRoutes = [
-    "/dashboard/customers", 
-    "/dashboard/pages", 
-    "/dashboard/settings", 
-    "/dashboard/menus"
+    const adminOnlyRoutes = [
+    "/dashboard/customers",
+    "/dashboard/reports",
+    "/dashboard/pages",
+    "/dashboard/settings",
+    "/dashboard/menus",
   ];
 
   // If the user is trying to access an admin route but is not an admin, redirect them

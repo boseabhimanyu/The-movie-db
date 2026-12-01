@@ -119,6 +119,8 @@ func handleReportError(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, apperrors.ErrDuplicateOpenReport):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	case errors.Is(err, apperrors.ErrReportRateLimitExceeded):
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "daily report limit reached"})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}

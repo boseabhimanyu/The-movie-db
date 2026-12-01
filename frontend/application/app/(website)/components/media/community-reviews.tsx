@@ -2,10 +2,13 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { Flag } from "lucide-react";
+import ReportModal from "../reports/report-modal";
 import type { PaginationMeta, ReviewItem } from "./types";
 
 interface CommunityReviewsProps {
   movieSlug: string;
+  redirectPath?: string;
   isAuthenticated: boolean;
   reviews: ReviewItem[];
   pagination: PaginationMeta;
@@ -15,7 +18,6 @@ interface CommunityReviewsProps {
   onToggleHelpful: (reviewId: string) => void;
   onLoadMore: () => void;
 }
-
 const INITIAL_LIMIT = 5;
 
 function formatDate(dateStr: string): string {
@@ -38,6 +40,7 @@ function getInitials(name: string): string {
 
 export default function CommunityReviews({
   movieSlug,
+  redirectPath,
   isAuthenticated,
   reviews,
   pagination,
@@ -50,6 +53,10 @@ export default function CommunityReviews({
   const [revealedSpoilers, setRevealedSpoilers] = useState<
     Record<string, boolean>
   >({});
+  const [reportingReview, setReportingReview] = useState<ReviewItem | null>(
+  null
+);
+const loginRedirect = redirectPath || `/movies/${movieSlug}`;
 
   function toggleSpoiler(reviewId: string) {
     setRevealedSpoilers((prev) => ({
@@ -66,6 +73,15 @@ export default function CommunityReviews({
   const hasMoreToLoad = isAuthenticated
     ? reviews.length < totalCount || pagination.page < pagination.totalPages
     : totalCount > INITIAL_LIMIT;
+  function handleOpenReport(review: ReviewItem) {
+  if (!isAuthenticated) {
+    window.location.href = `/login?redirect=${encodeURIComponent(
+      loginRedirect
+    )}`;
+    return;
+  }
+  setReportingReview(review);
+}
 
   return (
     <section className="rounded-3xl border border-white/10 bg-zinc-900/90 p-6 backdrop-blur-xl">
@@ -200,23 +216,35 @@ export default function CommunityReviews({
                     )}
 
                     {!review.isOwner && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleHelpful(review.id)}
-                        disabled={Boolean(helpfulPending[review.id])}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                          review.isHelpful
-                            ? "border-amber-400/40 bg-amber-400/15 text-amber-300"
-                            : "border-white/10 bg-zinc-900 text-zinc-400 hover:border-white/25 hover:text-zinc-200"
-                        }`}
-                      >
-                        <span>👍</span>
-                        <span>Helpful</span>
-                        <span className="text-zinc-500">
-                          ({review.helpfulCount})
-                        </span>
-                      </button>
-                    )}
+                   <div className="flex items-center gap-2">
+                     <button
+                       type="button"
+                       onClick={() => onToggleHelpful(review.id)}
+                       disabled={Boolean(helpfulPending[review.id])}
+                       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                         review.isHelpful
+                           ? "border-amber-400/40 bg-amber-400/15 text-amber-300"
+                           : "border-white/10 bg-zinc-900 text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                       }`}
+                     >
+                       <span>👍</span>
+                       <span>Helpful</span>
+                       <span className="text-zinc-500">
+                         ({review.helpfulCount})
+                       </span>
+                     </button>
+
+                     <button
+                       type="button"
+                       onClick={() => handleOpenReport(review)}
+                       title="Report review"
+                       className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
+                     >
+                       <Flag size={13} />
+                       <span>Report</span>
+                     </button>
+                   </div>
+                 )}
                   </div>
                 )}
               </article>
@@ -258,6 +286,19 @@ export default function CommunityReviews({
           )}
         </div>
       )}
+
+      <ReportModal
+     open={Boolean(reportingReview)}
+     targetType="review"
+     targetId={reportingReview?.id || ""}
+     targetLabel={
+       reportingReview
+         ? `Review by @${reportingReview.user.username}`
+         : undefined
+     }
+     onClose={() => setReportingReview(null)}
+   />
+
     </section>
   );
 }

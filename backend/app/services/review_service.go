@@ -130,11 +130,9 @@ func (s *ReviewService) CreateReview(
 			return nil, err
 		}
 		if !user.EmailVerified {
-			maxReviews := 10
-			if s.settingsService != nil {
-				if configuredMax, err := s.settingsService.GetUnverifiedMaxReviews(ctx); err == nil {
-					maxReviews = configuredMax
-				}
+			maxReviews, err := s.settingsService.GetUnverifiedMaxReviews(ctx)
+			if err != nil {
+				return nil, err
 			}
 
 			_, totalReviews, err := s.reviewRepo.ListByUser(ctx, userID, mediaType, 1, 1)

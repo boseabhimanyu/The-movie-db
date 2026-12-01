@@ -244,3 +244,30 @@ func (s *SettingsService) UpdateUnverifiedMaxReviews(
 		updatedBy,
 	)
 }
+
+func (s *SettingsService) GetDailyReportLimit(
+	ctx context.Context,
+) (int, error) {
+	settings, err := s.settingsRepository.Get(ctx)
+	if err != nil {
+		return 10, err
+	}
+
+	return settings.DailyReportLimit, nil
+}
+
+func (s *SettingsService) UpdateDailyReportLimit(
+	ctx context.Context,
+	limit int,
+	updatedBy string,
+) error {
+	if limit < 0 {
+		return errors.New("daily report limit cannot be negative")
+	}
+
+	return s.settingsRepository.UpdateDailyReportLimit(
+		ctx,
+		limit,
+		updatedBy,
+	)
+}

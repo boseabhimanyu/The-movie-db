@@ -10,6 +10,7 @@ import {
   UserRound,
   Shield,
   Users,
+  Flag,
   FileText,
   Settings,
   Menu,
@@ -59,6 +60,12 @@ export default function DashboardNavigation({
       label: "Customers",
       href: "/dashboard/customers",
       icon: Users,
+      adminOnly: true,
+    },
+    {
+      label: "Reports",
+      href: "/dashboard/reports",
+      icon: Flag,
       adminOnly: true,
     },
     {

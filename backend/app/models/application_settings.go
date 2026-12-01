@@ -14,6 +14,7 @@ type ApplicationSettings struct {
 	LoginWithUsername     bool                 `bson:"login_with_username" json:"loginWithUsername"`
 	LoginWithPhone        bool                 `bson:"login_with_phone" json:"loginWithPhone"`
 	UnverifiedMaxReviews  int                  `bson:"unverified_max_reviews" json:"unverifiedMaxReviews"`
+	DailyReportLimit      int                  `bson:"daily_report_limit" json:"daily_report_limit"`
 	MenuMaxDepth          MenuMaxDepthSettings `bson:"menu_max_depth" json:"menuMaxDepth"`
 	UpdatedAt             time.Time            `bson:"updated_at" json:"-"`
 	UpdatedBy             string               `bson:"updated_by" json:"-"`

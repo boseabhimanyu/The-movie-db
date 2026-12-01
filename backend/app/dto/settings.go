@@ -24,6 +24,7 @@ type UpdateSettingsRequest struct {
 	LoginWithUsername     *bool                `json:"login_with_username"`
 	LoginWithPhone        *bool                `json:"login_with_phone"`
 	UnverifiedMaxReviews  *int                 `json:"unverified_max_reviews"`
+	DailyReportLimit      *int                 `json:"daily_report_limit"`
 	MenuMaxDepth          *MenuMaxDepthRequest `json:"menu_max_depth"`
 }
 
@@ -34,6 +35,7 @@ type PrivateSettingsResponse struct {
 	LoginWithUsername     bool                 `json:"login_with_username"`
 	LoginWithPhone        bool                 `json:"login_with_phone"`
 	UnverifiedMaxReviews  int                  `json:"unverified_max_reviews"`
+	DailyReportLimit      int                  `json:"daily_report_limit"`
 	MenuMaxDepth          MenuMaxDepthResponse `json:"menu_max_depth"`
 }
 

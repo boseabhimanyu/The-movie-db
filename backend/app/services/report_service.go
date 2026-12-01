@@ -18,20 +18,23 @@ import (
 )
 
 type ReportService struct {
-	reportRepo repository.ReportRepository
-	userRepo   repository.UserRepository
-	reviewRepo repository.ReviewRepository
+	reportRepo      repository.ReportRepository
+	reviewRepo      repository.ReviewRepository
+	userRepo        repository.UserRepository
+	settingsService *SettingsService
 }
 
 func NewReportService(
 	reportRepo repository.ReportRepository,
-	userRepo repository.UserRepository,
 	reviewRepo repository.ReviewRepository,
+	userRepo repository.UserRepository,
+	settingsService *SettingsService,
 ) *ReportService {
 	return &ReportService{
-		reportRepo: reportRepo,
-		userRepo:   userRepo,
-		reviewRepo: reviewRepo,
+		reportRepo:      reportRepo,
+		reviewRepo:      reviewRepo,
+		userRepo:        userRepo,
+		settingsService: settingsService,
 	}
 }
 
@@ -132,10 +135,28 @@ func (s *ReportService) CreateReport(
 		return nil, apperrors.ErrDuplicateOpenReport
 	}
 
-	code, err := generateReportCode(time.Now().UTC())
+	dailyLimit, err := s.settingsService.GetDailyReportLimit(ctx)
 	if err != nil {
 		return nil, err
 	}
+	if dailyLimit == 0 {
+		return nil, apperrors.ErrReportRateLimitExceeded
+	}
+
+	recentCount, err := s.reportRepo.CountRecentByReporter(
+		ctx,
+		reporterID,
+		time.Now().UTC().Add(-24*time.Hour),
+	)
+
+	if err != nil {
+		return nil, err
+	}
+	if recentCount >= int64(dailyLimit) {
+		return nil, apperrors.ErrReportRateLimitExceeded
+	}
+
+	code, err := generateReportCode(time.Now().UTC())
 
 	report := &models.Report{
 		ReportCode:     code,

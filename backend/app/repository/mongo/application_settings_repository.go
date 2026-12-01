@@ -112,6 +112,12 @@ func (r *ApplicationSettingsRepository) EnsureDefaults(ctx context.Context) erro
 							10,
 						},
 					},
+					"daily_report_limit": bson.M{
+						"$ifNull": bson.A{
+							"$daily_report_limit",
+							10,
+						},
+					},
 				},
 			},
 		},
@@ -222,6 +228,26 @@ func (r *ApplicationSettingsRepository) UpdateUnverifiedMaxReviews(
 				"unverified_max_reviews": maxReviews,
 				"updated_at":             time.Now().UTC(),
 				"updated_by":             updatedBy,
+			},
+		},
+	)
+
+	return err
+}
+
+func (r *ApplicationSettingsRepository) UpdateDailyReportLimit(
+	ctx context.Context,
+	limit int,
+	updatedBy string,
+) error {
+	_, err := r.collection.UpdateOne(
+		ctx,
+		bson.M{"_id": models.ApplicationSettingsID},
+		bson.M{
+			"$set": bson.M{
+				"daily_report_limit": limit,
+				"updated_at":         time.Now().UTC(),
+				"updated_by":         updatedBy,
 			},
 		},
 	)
