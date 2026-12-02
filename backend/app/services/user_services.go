@@ -205,6 +205,16 @@ func (s *UserService) UpdateProfile(
 		hasUpdates = true
 	}
 
+	if req.Gender != nil {
+		gender, err := validation.ValidateGender(*req.Gender)
+		if err != nil {
+			return nil, err
+		}
+
+		user.Gender = gender
+		hasUpdates = true
+	}
+
 	if !hasUpdates {
 		return nil, apperrors.ErrNoFieldsToUpdate
 	}

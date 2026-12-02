@@ -18,6 +18,7 @@ type UpdateUserProfileRequest struct {
 	Bio             *string `json:"bio"`
 	Country         *string `json:"country"`
 	Phone           *string `json:"phone"`
+	Gender          *string `json:"gender"`
 	DateOfBirth     *string `json:"dateOfBirth"`
 	IsProfilePublic *bool   `json:"isProfilePublic"`
 }

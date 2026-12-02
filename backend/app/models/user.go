@@ -24,6 +24,7 @@ type User struct {
 	Country   string `bson:"country" json:"country"`
 	Phone     string `bson:"phone" json:"phone"`
 
+	Gender          string      `bson:"gender,omitempty" json:"gender,omitempty"`
 	Role            UserRole    `bson:"role" json:"role"`
 	Status          bool        `bson:"status" json:"status"`
 	IsProfilePublic bool        `bson:"is_profile_public" json:"isProfilePublic"`

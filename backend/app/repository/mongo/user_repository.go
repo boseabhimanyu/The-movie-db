@@ -153,6 +153,7 @@ func (r *UserRepository) Update(
 			"email_verified":            user.EmailVerified,
 			"email_verified_at":         user.EmailVerifiedAt,
 			"phone":                     user.Phone,
+			"gender":                    user.Gender,
 			"date_of_birth":             user.DateOfBirth,
 			"bio":                       user.Bio,
 			"country":                   user.Country,
