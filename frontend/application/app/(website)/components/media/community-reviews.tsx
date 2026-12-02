@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Flag } from "lucide-react";
 import ReportModal from "../reports/report-modal";
+import { AdminReviewActions } from "../admin/AdminReviewActions";
 import type { PaginationMeta, ReviewItem } from "./types";
 
 interface CommunityReviewsProps {
@@ -17,6 +18,8 @@ interface CommunityReviewsProps {
   helpfulPending: Record<string, boolean>;
   onToggleHelpful: (reviewId: string) => void;
   onLoadMore: () => void;
+  onAdminSpoilerUpdated?: (reviewId: string, isSpoiler: boolean) => void;
+  onAdminDeleted?: (reviewId: string) => void;
 }
 const INITIAL_LIMIT = 5;
 
@@ -49,14 +52,16 @@ export default function CommunityReviews({
   helpfulPending,
   onToggleHelpful,
   onLoadMore,
+  onAdminSpoilerUpdated,
+  onAdminDeleted,
 }: CommunityReviewsProps) {
   const [revealedSpoilers, setRevealedSpoilers] = useState<
     Record<string, boolean>
   >({});
   const [reportingReview, setReportingReview] = useState<ReviewItem | null>(
-  null
-);
-const loginRedirect = redirectPath || `/movies/${movieSlug}`;
+    null
+  );
+  const loginRedirect = redirectPath || `/movies/${movieSlug}`;
 
   function toggleSpoiler(reviewId: string) {
     setRevealedSpoilers((prev) => ({
@@ -73,15 +78,16 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
   const hasMoreToLoad = isAuthenticated
     ? reviews.length < totalCount || pagination.page < pagination.totalPages
     : totalCount > INITIAL_LIMIT;
+
   function handleOpenReport(review: ReviewItem) {
-  if (!isAuthenticated) {
-    window.location.href = `/login?redirect=${encodeURIComponent(
-      loginRedirect
-    )}`;
-    return;
+    if (!isAuthenticated) {
+      window.location.href = `/login?redirect=${encodeURIComponent(
+        loginRedirect
+      )}`;
+      return;
+    }
+    setReportingReview(review);
   }
-  setReportingReview(review);
-}
 
   return (
     <section className="rounded-3xl border border-white/10 bg-zinc-900/90 p-6 backdrop-blur-xl">
@@ -112,6 +118,7 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
             const hasTitle = Boolean(review.title?.trim());
             const hasBody = Boolean(review.body?.trim());
             const toggleId = `spoiler-switch-${review.id}`;
+            const profileHref = `/users/${encodeURIComponent(review.user.username)}`;
 
             return (
               <article
@@ -121,7 +128,7 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <Link
-                      href={`/users/${review.user.username}`}
+                      href={profileHref}
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-zinc-800 text-xs font-bold text-amber-300 transition hover:border-amber-400/40"
                     >
                       {getInitials(review.user.username)}
@@ -129,7 +136,7 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
-                          href={`/users/${review.user.username}`}
+                          href={profileHref}
                           className="text-sm font-semibold text-white transition hover:text-amber-300"
                         >
                           @{review.user.username}
@@ -177,16 +184,8 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
                   </div>
                 )}
 
-                {(review.isSpoiler || !review.isOwner) && (
-                  <div
-                    className={`mt-4 flex items-center border-t border-white/5 pt-3 ${
-                      review.isSpoiler && !review.isOwner
-                        ? "justify-between"
-                        : review.isSpoiler
-                        ? "justify-start"
-                        : "justify-end"
-                    }`}
-                  >
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-3">
+                  <div>
                     {review.isSpoiler && (
                       <div className="flex items-center gap-2.5">
                         <button
@@ -217,9 +216,11 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
                         </label>
                       </div>
                     )}
+                  </div>
 
+                  <div className="ml-auto flex flex-wrap items-center gap-2">
                     {!review.isOwner && (
-                      <div className="flex items-center gap-2">
+                      <>
                         <button
                           type="button"
                           onClick={() => onToggleHelpful(review.id)}
@@ -246,10 +247,18 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
                           <Flag size={13} />
                           <span>Report</span>
                         </button>
-                      </div>
+                      </>
                     )}
+
+                    <AdminReviewActions
+                      reviewId={review.id}
+                      isSpoiler={review.isSpoiler}
+                      compact
+                      onSpoilerUpdated={onAdminSpoilerUpdated}
+                      onDeleted={onAdminDeleted}
+                    />
                   </div>
-                )}
+                </div>
               </article>
             );
           })}
@@ -291,17 +300,16 @@ const loginRedirect = redirectPath || `/movies/${movieSlug}`;
       )}
 
       <ReportModal
-     open={Boolean(reportingReview)}
-     targetType="review"
-     targetId={reportingReview?.id || ""}
-     targetLabel={
-       reportingReview
-         ? `Review by @${reportingReview.user.username}`
-         : undefined
-     }
-     onClose={() => setReportingReview(null)}
-   />
-
+        open={Boolean(reportingReview)}
+        targetType="review"
+        targetId={reportingReview?.id || ""}
+        targetLabel={
+          reportingReview
+            ? `Review by @${reportingReview.user.username}`
+            : undefined
+        }
+        onClose={() => setReportingReview(null)}
+      />
     </section>
   );
 }

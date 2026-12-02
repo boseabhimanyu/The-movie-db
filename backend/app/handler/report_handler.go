@@ -9,6 +9,7 @@ import (
 	"movie-app/services"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -50,12 +51,17 @@ func (h *ReportHandler) ListAdminReports(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 
+	rawTargetType := strings.TrimSpace(strings.ToLower(c.Query("targetType")))
+	if rawTargetType == "" {
+		rawTargetType = strings.TrimSpace(strings.ToLower(c.Query("target_type")))
+	}
+
 	filter := repository.ReportFilter{
-		Status:        models.ReportStatus(c.Query("status")),
-		TargetType:    models.ReportTargetType(c.Query("targetType")),
-		Reason:        models.ReportReason(c.Query("reason")),
-		TargetOwnerID: c.Query("targetOwnerId"),
-		Search:        c.Query("search"),
+		Status:        models.ReportStatus(strings.TrimSpace(strings.ToLower(c.Query("status")))),
+		TargetType:    models.ReportTargetType(rawTargetType),
+		Reason:        models.ReportReason(strings.TrimSpace(strings.ToLower(c.Query("reason")))),
+		TargetOwnerID: strings.TrimSpace(c.Query("targetOwnerId")),
+		Search:        strings.TrimSpace(c.Query("search")),
 		Page:          page,
 		Limit:         limit,
 	}

@@ -112,16 +112,25 @@ func (r *reportRepository) List(
 	filter repository.ReportFilter,
 ) ([]models.Report, int64, error) {
 	query := bson.M{}
+	var andConditions []bson.M
 
 	if filter.Status.IsValid() {
 		query["status"] = filter.Status
 	}
-	if filter.TargetType.IsValid() {
-		query["targetType"] = filter.TargetType
+
+	if tt := strings.TrimSpace(string(filter.TargetType)); tt != "" {
+		andConditions = append(andConditions, bson.M{
+			"$or": bson.A{
+				bson.M{"targetType": tt},
+				bson.M{"target_type": tt},
+			},
+		})
 	}
+
 	if filter.Reason != "" {
 		query["reason"] = filter.Reason
 	}
+
 	if filter.TargetOwnerID != "" {
 		if ownerOID, err := bson.ObjectIDFromHex(filter.TargetOwnerID); err == nil {
 			query["targetOwnerId"] = ownerOID
@@ -132,10 +141,16 @@ func (r *reportRepository) List(
 
 	if s := strings.TrimSpace(filter.Search); s != "" {
 		escaped := regexp.QuoteMeta(s)
-		query["$or"] = bson.A{
-			bson.M{"report_code": bson.M{"$regex": escaped, "$options": "i"}},
-			bson.M{"reportCode": bson.M{"$regex": escaped, "$options": "i"}},
-		}
+		andConditions = append(andConditions, bson.M{
+			"$or": bson.A{
+				bson.M{"report_code": bson.M{"$regex": escaped, "$options": "i"}},
+				bson.M{"reportCode": bson.M{"$regex": escaped, "$options": "i"}},
+			},
+		})
+	}
+
+	if len(andConditions) > 0 {
+		query["$and"] = andConditions
 	}
 
 	total, err := r.col.CountDocuments(ctx, query)

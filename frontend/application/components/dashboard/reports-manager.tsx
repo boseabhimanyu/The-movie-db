@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/api";
+import { AdminReviewActions } from "@/app/(website)/components/admin/AdminReviewActions";
 import {
   AlertTriangle,
   Check,
@@ -106,8 +107,11 @@ export default function ReportsManager() {
   const [page, setPage] = useState<number>(1);
 
   // Inspection / Moderation Modal
-  const [selectedReport, setSelectedReport] = useState<AdminReportItem | null>(null);
-  const [nextStatus, setNextStatus] = useState<Exclude<ReportStatus, "pending">>("resolved");
+  const [selectedReport, setSelectedReport] = useState<AdminReportItem | null>(
+    null
+  );
+  const [nextStatus, setNextStatus] =
+    useState<Exclude<ReportStatus, "pending">>("resolved");
   const [actionTaken, setActionTaken] = useState<ReportAction>("none");
   const [resolutionNote, setResolutionNote] = useState<string>("");
   const [closeDuplicates, setCloseDuplicates] = useState<boolean>(true);
@@ -124,7 +128,10 @@ export default function ReportsManager() {
         limit: 20,
       };
       if (statusFilter) params.status = statusFilter;
-      if (targetTypeFilter) params.targetType = targetTypeFilter;
+      if (targetTypeFilter) {
+        params.targetType = targetTypeFilter;
+        params.target_type = targetTypeFilter;
+      }
       if (searchQuery.trim()) params.search = searchQuery.trim();
 
       const res = await api.get("/admin/reports", { params });
@@ -134,8 +141,8 @@ export default function ReportsManager() {
       );
     } catch (err: unknown) {
       const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        "Failed to load reports.";
+        (err as { response?: { data?: { error?: string } } })?.response?.data
+          ?.error || "Failed to load reports.";
       setError(msg);
     } finally {
       setLoading(false);
@@ -197,8 +204,8 @@ export default function ReportsManager() {
       await fetchReports();
     } catch (err: unknown) {
       const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        "Failed to update report.";
+        (err as { response?: { data?: { error?: string } } })?.response?.data
+          ?.error || "Failed to update report.";
       setModalError(msg);
     } finally {
       setSubmitting(false);
@@ -211,25 +218,25 @@ export default function ReportsManager() {
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            {(["", "pending", "under_review", "resolved", "dismissed"] as const).map(
-              (status) => (
-                <button
-                  key={status || "all"}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(status);
-                    setPage(1);
-                  }}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    statusFilter === status
-                      ? "bg-slate-900 text-white"
-                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  {status ? formatLabel(status) : "All"}
-                </button>
-              )
-            )}
+            {(
+              ["", "pending", "under_review", "resolved", "dismissed"] as const
+            ).map((status) => (
+              <button
+                key={status || "all"}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(status);
+                  setPage(1);
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  statusFilter === status
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {status ? formatLabel(status) : "All"}
+              </button>
+            ))}
 
             <select
               value={targetTypeFilter}
@@ -246,7 +253,10 @@ export default function ReportsManager() {
             </select>
           </div>
 
-          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="flex items-center gap-2"
+          >
             <div className="relative flex-1 md:w-64">
               <Search
                 size={15}
@@ -297,13 +307,19 @@ export default function ReportsManager() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-500">
+                  <td
+                    colSpan={8}
+                    className="px-4 py-10 text-center text-sm text-slate-500"
+                  >
                     Loading reports...
                   </td>
                 </tr>
               ) : reports.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-500">
+                  <td
+                    colSpan={8}
+                    className="px-4 py-10 text-center text-sm text-slate-500"
+                  >
                     No reports match the current filters.
                   </td>
                 </tr>
@@ -348,7 +364,9 @@ export default function ReportsManager() {
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
                         >
-                          @{targetOwnerUsername || report.targetOwnerId.slice(-6)}
+                          @
+                          {targetOwnerUsername ||
+                            report.targetOwnerId.slice(-6)}
                           <ExternalLink size={12} />
                         </Link>
                       </td>
@@ -401,7 +419,8 @@ export default function ReportsManager() {
         {pagination.totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
             <span>
-              Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
+              Page {pagination.page} of {pagination.totalPages} (
+              {pagination.total} total)
             </span>
             <div className="flex gap-2">
               <button
@@ -415,7 +434,9 @@ export default function ReportsManager() {
               <button
                 type="button"
                 disabled={page >= pagination.totalPages}
-                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                onClick={() =>
+                  setPage((p) => Math.min(pagination.totalPages, p + 1))
+                }
                 className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium disabled:opacity-40"
               >
                 Next
@@ -568,7 +589,9 @@ export default function ReportsManager() {
             {/* Reporter Description */}
             {selectedReport.description && (
               <div className="mt-4">
-                <p className="text-xs font-semibold text-slate-700">Reporter Note</p>
+                <p className="text-xs font-semibold text-slate-700">
+                  Reporter Note
+                </p>
                 <p className="mt-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
                   {selectedReport.description}
                 </p>
@@ -582,20 +605,92 @@ export default function ReportsManager() {
               </p>
               <div className="mt-1 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
                 {selectedReport.targetType === "review" ? (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-900">
-                        {String(selectedReport.targetSnapshot?.title || "Untitled Review")}
-                      </span>
-                      <span className="rounded bg-white px-2 py-0.5 font-medium text-slate-700 shadow-2xs">
-                        Rating: {String(selectedReport.targetSnapshot?.rating ?? "—")}/10
-                      </span>
-                    </div>
-                    <p className="whitespace-pre-wrap text-slate-600">
-                      {String(selectedReport.targetSnapshot?.body || "(Rating only — no text)")}
-                    </p>
-                  </div>
-                ) : (
+  (() => {
+    const snap = selectedReport.targetSnapshot || {};
+    const mediaType = String(snap.mediaType ?? snap.media_type ?? "movie");
+    const mediaId = String(snap.mediaId ?? snap.media_id ?? "");
+    const mediaSlug = String(snap.mediaSlug ?? snap.media_slug ?? mediaId);
+    const mediaTitle = String(snap.mediaTitle ?? snap.media_title ?? "").trim();
+    const isShow = mediaType === "show" || mediaType === "tv";
+    const mediaHref = mediaSlug
+      ? `/${isShow ? "shows" : "movies"}/${encodeURIComponent(mediaSlug)}`
+      : "";
+
+    return (
+      <div className="space-y-2.5">
+        {/* Media Title / Link Header */}
+        {(mediaTitle || mediaId) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+            <div className="flex items-center gap-1.5 text-[11px]">
+              <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-semibold uppercase text-slate-700">
+                {isShow ? "Show" : "Movie"}
+              </span>
+              {mediaHref ? (
+                <Link
+                  href={mediaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
+                >
+                  <span>
+                    {mediaTitle ||
+                      `${isShow ? "Show" : "Movie"} (${mediaId.slice(-6)})`}
+                  </span>
+                  <ExternalLink size={11} />
+                </Link>
+              ) : (
+                <span className="font-semibold text-slate-800">
+                  {mediaTitle}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-slate-900">
+            {String(snap.title || "Untitled Review")}
+          </span>
+          <span className="rounded bg-white px-2 py-0.5 font-medium text-slate-700 shadow-2xs">
+            Rating: {String(snap.rating ?? "—")}/10
+          </span>
+        </div>
+
+        <p className="whitespace-pre-wrap text-slate-600">
+          {String(snap.body || "(Rating only — no text)")}
+        </p>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5">
+          <span className="text-[11px] font-medium text-slate-500">
+            Direct Review Moderation:
+          </span>
+          <AdminReviewActions
+            reviewId={selectedReport.targetId}
+            isSpoiler={Boolean(snap.isSpoiler ?? snap.is_spoiler)}
+            variant="light"
+            onSpoilerUpdated={(_, nextIsSpoiler) => {
+              setSelectedReport((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      targetSnapshot: {
+                        ...prev.targetSnapshot,
+                        isSpoiler: nextIsSpoiler,
+                      },
+                    }
+                  : prev
+              );
+            }}
+            onDeleted={async () => {
+              setSelectedReport(null);
+              await fetchReports();
+            }}
+          />
+        </div>
+      </div>
+    );
+  })()
+) : (
                   (() => {
                     const firstName = String(
                       selectedReport.targetSnapshot?.first_name ??
@@ -613,7 +708,9 @@ export default function ReportsManager() {
                       <div className="space-y-1">
                         <p>
                           <span className="font-semibold">Username:</span> @
-                          {String(selectedReport.targetSnapshot?.username || "—")}
+                          {String(
+                            selectedReport.targetSnapshot?.username || "—"
+                          )}
                         </p>
                         <p>
                           <span className="font-semibold">Name:</span>{" "}
@@ -621,7 +718,9 @@ export default function ReportsManager() {
                         </p>
                         <p>
                           <span className="font-semibold">Bio:</span>{" "}
-                          {String(selectedReport.targetSnapshot?.bio || "(Empty bio)")}
+                          {String(
+                            selectedReport.targetSnapshot?.bio || "(Empty bio)"
+                          )}
                         </p>
                       </div>
                     );
@@ -631,7 +730,10 @@ export default function ReportsManager() {
             </div>
 
             {/* Status Form */}
-            <form onSubmit={handleUpdateReport} className="mt-5 space-y-4 border-t border-slate-100 pt-4">
+            <form
+              onSubmit={handleUpdateReport}
+              className="mt-5 space-y-4 border-t border-slate-100 pt-4"
+            >
               {modalError && (
                 <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
                   {modalError}
@@ -646,7 +748,9 @@ export default function ReportsManager() {
                   <select
                     value={nextStatus}
                     onChange={(e) =>
-                      setNextStatus(e.target.value as Exclude<ReportStatus, "pending">)
+                      setNextStatus(
+                        e.target.value as Exclude<ReportStatus, "pending">
+                      )
                     }
                     className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400"
                   >
@@ -663,15 +767,21 @@ export default function ReportsManager() {
                     </label>
                     <select
                       value={actionTaken}
-                      onChange={(e) => setActionTaken(e.target.value as ReportAction)}
+                      onChange={(e) =>
+                        setActionTaken(e.target.value as ReportAction)
+                      }
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400"
                     >
                       <option value="none">None (Record Only)</option>
                       {selectedReport.targetType === "review" && (
-                        <option value="review_deleted">Delete Reported Review</option>
+                        <option value="review_deleted">
+                          Delete Reported Review
+                        </option>
                       )}
                       {selectedReport.targetType === "user" && (
-                        <option value="profile_cleared">Clear Profile Bio</option>
+                        <option value="profile_cleared">
+                          Clear Profile Bio
+                        </option>
                       )}
                       <option value="user_warned">Warn User</option>
                       <option value="user_suspended">Suspend User</option>
@@ -702,8 +812,9 @@ export default function ReportsManager() {
                       onChange={(e) => setCloseDuplicates(e.target.checked)}
                       className="rounded border-slate-300"
                     />
-                    Also close all {selectedReport.openReportsOnTarget - 1} other open report(s)
-                    for this same {selectedReport.targetType}
+                    Also close all {selectedReport.openReportsOnTarget - 1}{" "}
+                    other open report(s) for this same{" "}
+                    {selectedReport.targetType}
                   </label>
                 )}
 

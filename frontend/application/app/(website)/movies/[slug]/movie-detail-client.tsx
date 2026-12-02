@@ -399,6 +399,18 @@ export default function MovieDetailClient({
             helpfulPending={helpfulPending}
             onToggleHelpful={handleToggleHelpful}
             onLoadMore={() => refreshReviews(pagination.page + 1, true)}
+            onAdminSpoilerUpdated={(reviewId, isSpoiler) => {
+    setReviews((prev) =>
+      prev.map((r) => (r.id === reviewId ? { ...r, isSpoiler } : r))
+    );
+  }}
+  onAdminDeleted={(reviewId) => {
+    setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+    setPagination((prev) => ({
+      ...prev,
+      totalItems: Math.max(0, prev.totalItems - 1),
+    }));
+  }}
           />
         </div>
 
