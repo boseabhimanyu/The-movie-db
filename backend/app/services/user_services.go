@@ -1127,8 +1127,11 @@ var allowedAvatarStyles = map[string]bool{
 	"avataaars":  true,
 	"bottts":     true,
 	"lorelei":    true,
+	"micah":      true,
 	"notionists": true,
+	"open-peeps": true,
 	"personas":   true,
+	"pixel-art":  true,
 	"shapes":     true,
 }
 

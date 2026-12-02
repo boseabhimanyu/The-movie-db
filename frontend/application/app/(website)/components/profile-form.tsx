@@ -7,6 +7,7 @@ import {
   BadgeCheck,
   Bookmark,
   Calendar,
+  Camera,
   Check,
   ExternalLink,
   Eye,
@@ -25,7 +26,10 @@ import {
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 
 import api from "@/lib/api";
-import type { User } from "@/lib/types";
+import type { User, UserAvatar as UserAvatarConfig } from "@/lib/types";
+import { useAuth } from "@/app/context/AuthContext";
+import UserAvatar from "@/components/UserAvatar";
+import AvatarPickerModal from "@/components/AvatarPickerModal";
 import { useNotification } from "@/components/notifications/notification-provider";
 
 type ProfileFormProps = {
@@ -39,6 +43,15 @@ type CountryOption = {
 
 const MAX_BIO_LENGTH = 500;
 const RESEND_COOLDOWN_SECONDS = 60;
+
+const GENDER_OPTIONS = [
+  { value: "", label: "Prefer not to specify" },
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "non-binary", label: "Non-binary" },
+  { value: "prefer-not-to-say", label: "Prefer not to say" },
+  { value: "other", label: "Other" },
+];
 
 function formatDateForApi(value: string) {
   if (!value) return "";
@@ -65,6 +78,7 @@ function formatDateForInput(value?: string | null) {
 
 export default function ProfileFormRoot({ user }: ProfileFormProps) {
   const { showNotification } = useNotification();
+  const { refreshAuth } = useAuth();
 
   const [firstName, setFirstName] = useState(user.firstName ?? "");
   const [lastName, setLastName] = useState(user.lastName ?? "");
@@ -75,6 +89,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
     Boolean(user.emailVerified),
   );
   const [phone, setPhone] = useState(user.phone ?? "");
+  const [gender, setGender] = useState(user.gender ?? "");
   const [dateOfBirth, setDateOfBirth] = useState(
     formatDateForInput(user.dateOfBirth),
   );
@@ -83,6 +98,10 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
   const [isProfilePublic, setIsProfilePublic] = useState(
     Boolean(user.isProfilePublic),
   );
+  const [avatar, setAvatar] = useState<UserAvatarConfig | null>(
+    user.avatar ?? null,
+  );
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
 
   const [countries, setCountries] = useState<CountryOption[]>([]);
   const [countriesLoading, setCountriesLoading] = useState(false);
@@ -138,6 +157,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
         username: username.trim(),
         email: trimmedEmail,
         phone: phone.trim(),
+        gender: gender.trim(),
         dateOfBirth: apiDateOfBirth,
         country: country.trim(),
         bio: bio.trim(),
@@ -148,6 +168,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
         const updatedUser = response.data.user as User;
         setBio(updatedUser.bio ?? "");
         setCountry(updatedUser.country ?? "");
+        setGender(updatedUser.gender ?? "");
         setEmail(updatedUser.email ?? trimmedEmail);
         setSavedEmail(updatedUser.email ?? trimmedEmail);
         setEmailVerified(Boolean(updatedUser.emailVerified));
@@ -157,6 +178,8 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
         setEmailVerified(false);
         setVerificationSent(false);
       }
+
+      await refreshAuth();
 
       showNotification(
         response.data?.message ?? "Profile updated successfully.",
@@ -210,10 +233,6 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
     }
   }
 
-  const avatarSeed = (username || firstName || "U").trim();
-  const initials =
-    `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() ||
-    avatarSeed.slice(0, 2).toUpperCase();
   const displayName =
     [firstName, lastName].filter(Boolean).join(" ") || username || "Member";
   const selectedCountryName =
@@ -224,6 +243,18 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
 
   return (
     <>
+      <AvatarPickerModal
+        open={avatarModalOpen}
+        onClose={() => setAvatarModalOpen(false)}
+        currentAvatar={avatar}
+        displayName={displayName}
+        username={username}
+        onSaved={async (updatedUser) => {
+          setAvatar(updatedUser?.avatar ?? null);
+          await refreshAuth();
+        }}
+      />
+
       {/* Top Cinema Strip Banner */}
       <div className="relative h-36 w-full overflow-hidden border-b border-white/10 bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-950 sm:h-44">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(251,191,36,0.14),transparent_55%),radial-gradient(circle_at_80%_70%,rgba(245,158,11,0.08),transparent_50%)]" />
@@ -254,11 +285,25 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
           {/* LEFT RAIL: Live Identity Card & Quick Shortcuts */}
           <aside className="relative z-10 -mt-14 space-y-5 lg:col-span-4">
             <div className="rounded-3xl border border-white/10 bg-zinc-900/90 p-6 shadow-2xl backdrop-blur-xl">
-              {/* Deterministic Avatar + Visibility Pill */}
+              {/* Interactive Avatar + Visibility Pill */}
               <div className="flex items-start justify-between gap-4">
-                <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-400/40 bg-gradient-to-br from-amber-400/20 via-zinc-900 to-zinc-950 text-2xl font-bold text-amber-300 shadow-xl">
-                  {initials}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setAvatarModalOpen(true)}
+                  title="Change or customize avatar"
+                  className="group relative shrink-0 cursor-pointer rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                >
+                  <UserAvatar
+                    avatar={avatar}
+                    name={displayName}
+                    username={username}
+                    size="lg"
+                    className="h-20 w-20 rounded-2xl border-2 border-amber-400/40 shadow-xl transition group-hover:border-amber-400"
+                  />
+                  <span className="absolute -right-1.5 -bottom-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-zinc-900 bg-amber-400 text-zinc-950 shadow-md transition group-hover:scale-110">
+                    <Camera className="h-3.5 w-3.5" />
+                  </span>
+                </button>
 
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
@@ -281,8 +326,17 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                 </span>
               </div>
 
+              <button
+                type="button"
+                onClick={() => setAvatarModalOpen(true)}
+                className="mt-3 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-amber-400 transition hover:text-amber-300"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                {avatar ? "Customize Avatar" : "Choose an Avatar"}
+              </button>
+
               {/* Live Preview Metadata + Verification Status */}
-              <div className="mt-5 space-y-1">
+              <div className="mt-4 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="truncate text-xl font-bold tracking-tight text-white">
                     {displayName}
@@ -657,7 +711,29 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                   onChange={(e) => setDateOfBirth(e.target.value)}
                 />
 
-                <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="gender"
+                    className="text-xs font-semibold text-zinc-300"
+                  >
+                    Gender
+                  </label>
+                  <select
+                    id="gender"
+                    name="gender"
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-white/10 bg-zinc-950/90 px-4 text-sm text-zinc-100 outline-none transition hover:border-white/20 focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
+                  >
+                    {GENDER_OPTIONS.map((opt) => (
+                      <option key={opt.value || "unset"} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
                   <label
                     htmlFor="country"
                     className="text-xs font-semibold text-zinc-300"

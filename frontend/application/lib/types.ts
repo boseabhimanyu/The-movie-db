@@ -1,3 +1,9 @@
+export type UserAvatar = {
+  style: string;
+  seed: string;
+  options?: Record<string, unknown>;
+};
+
 export type User = {
   id: string;
   firstName: string;
@@ -5,8 +11,9 @@ export type User = {
   username: string;
   email: string;
   phone: string;
+  gender?: string;
   role: string;
-  isProfilePublic?: boolean
+  isProfilePublic?: boolean;
   status: boolean;
   createdAt: string;
   updatedAt: string;
@@ -15,6 +22,7 @@ export type User = {
   twoFactorEnabled: boolean;
   country?: string;
   bio?: string;
+  avatar?: UserAvatar | null;
   emailVerified?: boolean;
   emailVerifiedAt?: string | null;
 };

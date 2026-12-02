@@ -20,6 +20,8 @@ import {
   Tv,
 } from "lucide-react";
 import { AdminReviewActions } from "@/app/(website)/components/admin/AdminReviewActions";
+import type { UserAvatar as UserAvatarConfig } from "@/lib/types";
+import UserAvatar from "@/components/UserAvatar";
 export interface PublicUserStats {
   totalReviews: number;
   averageRating: number;
@@ -29,6 +31,7 @@ export interface PublicUserStats {
 export interface PublicUserProfileData {
   id: string;
   username: string;
+  avatar?: UserAvatarConfig | null;
   bio?: string;
   isProfilePublic: boolean;
   isOwner: boolean;
@@ -80,26 +83,6 @@ interface UserProfileClientProps {
   profile: PublicUserProfileData;
 }
 
-const AVATAR_GRADIENTS = [
-  "from-amber-400/25 via-orange-500/15 to-zinc-900 text-amber-300 border-amber-400/35",
-  "from-emerald-400/25 via-teal-500/15 to-zinc-900 text-emerald-300 border-emerald-400/35",
-  "from-sky-400/25 via-indigo-500/15 to-zinc-900 text-sky-300 border-sky-400/35",
-  "from-rose-400/25 via-pink-500/15 to-zinc-900 text-rose-300 border-rose-400/35",
-  "from-violet-400/25 via-purple-500/15 to-zinc-900 text-violet-300 border-violet-400/35",
-];
-
-function getDeterministicAvatarStyle(username: string) {
-  let hash = 0;
-  for (let i = 0; i < username.length; i++) {
-    hash = username.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length];
-}
-
-function getUsernameInitials(username: string) {
-  const clean = username.replace(/^@/, "").trim();
-  return (clean.slice(0, 2) || "U").toUpperCase();
-}
 
 function formatDate(dateStr?: string) {
   if (!dateStr) return "";
@@ -223,8 +206,6 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
     setReportOpen(true);
   };
 
-  const avatarStyle = getDeterministicAvatarStyle(profile.username);
-
   return (
     <main className="min-h-screen bg-zinc-950 px-4 pt-10 pb-20 text-zinc-100 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-4xl space-y-8">
@@ -250,13 +231,16 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
         {/* Profile Header Card */}
         <section className="rounded-3xl border border-white/10 bg-zinc-900/90 p-6 backdrop-blur-xl sm:p-8">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-4 sm:gap-5">
-              {/* Deterministic Username Avatar */}
-              <div
-                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border bg-gradient-to-br text-xl font-bold sm:h-20 sm:w-20 sm:text-2xl ${avatarStyle}`}
-              >
-                {getUsernameInitials(profile.username)}
-              </div>
+
+              <div className="flex items-start gap-4 sm:gap-5">
+              <UserAvatar
+                avatar={profile.avatar}
+                username={profile.username}
+                size="lg"
+                className="h-16 w-16 rounded-2xl border-2 border-amber-400/40 sm:h-20 sm:w-20"
+              />
+
+
 
               <div className="flex flex-wrap items-center gap-2">
   <h1 className="truncate text-xl font-bold text-white sm:text-2xl">

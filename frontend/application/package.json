@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",
+    "@dicebear/core": "^11.1.0",
+    "@dicebear/styles": "^11.1.0",
     "@dnd-kit/helpers": "^0.5.0",
     "@dnd-kit/react": "^0.5.0",
     "@headlessui/react": "^2.2.10",

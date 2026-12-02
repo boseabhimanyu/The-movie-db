@@ -24,7 +24,7 @@ import {
 import api from "@/lib/api";
 import { useAuth } from "@/app/context/AuthContext";
 import type { User } from "@/lib/types";
-
+import UserAvatar from "@/components/UserAvatar";
 type StorefrontNavbarProps = {
   initialUser?: User | null;
 };
@@ -129,11 +129,11 @@ export default function StorefrontNavbar({
 
   const isAdmin = user?.role?.toLowerCase() === "admin";
 
-  const avatarUrl = user?.profilePic
-    ? `${process.env.NEXT_PUBLIC_API_URL?.replace("/api/v1", "")}/${user.profilePic}`
+  const avatarUrl = user?.avatar
+    ? `${process.env.NEXT_PUBLIC_API_URL?.replace("/api/v1", "")}/${user.avatar}`
     : "";
 
-  const displayName = user
+      const displayName = user
     ? user.firstName
       ? `${user.firstName} ${user.lastName ?? ""}`.trim()
       : user.username
@@ -264,17 +264,13 @@ export default function StorefrontNavbar({
                 aria-expanded={accountMenuOpen}
                 className="inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-white/10 bg-zinc-900/90 px-3.5 text-base font-medium text-white transition hover:border-amber-400/40 hover:bg-zinc-900"
               >
-                {avatarUrl ? (
-                  <img
-                    src={avatarUrl}
-                    alt={displayName}
-                    className="h-6 w-6 rounded-full object-cover ring-1 ring-amber-400/40"
-                  />
-                ) : (
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400/20 text-xs font-bold text-amber-300 uppercase">
-                    {initials}
-                  </span>
-                )}
+                <UserAvatar
+                  avatar={user.avatar}
+                  name={displayName}
+                  username={user.username}
+                  size="xs"
+                  className="h-6 w-6 border-amber-400/40"
+                />
                 <span>My Account</span>
                 <ChevronDown
                   className={`h-4 w-4 text-zinc-400 transition-transform ${
