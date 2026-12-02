@@ -7,20 +7,20 @@ import {
   BadgeCheck,
   Bookmark,
   Calendar,
-  Camera,
   Check,
+  ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   Globe,
   Loader2,
+  Lock,
   Mail,
   MapPin,
   Phone,
   Send,
   ShieldCheck,
-  Trash2,
   User as UserIcon,
-  X,
 } from "lucide-react";
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 
@@ -80,13 +80,12 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
   );
   const [country, setCountry] = useState(user.country ?? "");
   const [bio, setBio] = useState(user.bio ?? "");
+  const [isProfilePublic, setIsProfilePublic] = useState(
+    Boolean(user.isProfilePublic),
+  );
 
   const [countries, setCountries] = useState<CountryOption[]>([]);
   const [countriesLoading, setCountriesLoading] = useState(false);
-
-  const [profilePic, setProfilePic] = useState(user.profilePic ?? "");
-  const [profileImageLoading, setProfileImageLoading] = useState(false);
-  const [showProfileImage, setShowProfileImage] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Email verification dispatch state
@@ -142,6 +141,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
         dateOfBirth: apiDateOfBirth,
         country: country.trim(),
         bio: bio.trim(),
+        isProfilePublic,
       });
 
       if (response.data?.user) {
@@ -151,6 +151,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
         setEmail(updatedUser.email ?? trimmedEmail);
         setSavedEmail(updatedUser.email ?? trimmedEmail);
         setEmailVerified(Boolean(updatedUser.emailVerified));
+        setIsProfilePublic(Boolean(updatedUser.isProfilePublic));
       } else if (trimmedEmail.toLowerCase() !== savedEmail.toLowerCase()) {
         setSavedEmail(trimmedEmail);
         setEmailVerified(false);
@@ -209,73 +210,10 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
     }
   }
 
-  async function handleProfileImageUpload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const formData = new FormData();
-    formData.append("profile_pic", file);
-
-    setProfileImageLoading(true);
-
-    try {
-      const response = await api.patch("/auth/me/image", formData);
-      showNotification(
-        response.data?.message ?? "Profile picture updated successfully.",
-        "success",
-      );
-      window.location.reload();
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        showNotification(
-          error.response?.data?.message ??
-            error.response?.data?.error ??
-            "Unable to update profile picture.",
-          "error",
-        );
-      } else {
-        showNotification("Unable to connect to the server.", "error");
-      }
-    } finally {
-      setProfileImageLoading(false);
-      event.target.value = "";
-    }
-  }
-
-  async function handleProfileImageRemove() {
-    if (!profilePic) return;
-
-    setProfileImageLoading(true);
-
-    try {
-      const response = await api.delete("/auth/me/image");
-      setProfilePic("");
-      setShowProfileImage(false);
-      showNotification(
-        response.data?.message ?? "Profile picture removed successfully.",
-        "success",
-      );
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        showNotification(
-          error.response?.data?.message ??
-            error.response?.data?.error ??
-            "Unable to remove profile picture.",
-          "error",
-        );
-      } else {
-        showNotification("Unable to connect to the server.", "error");
-      }
-    } finally {
-      setProfileImageLoading(false);
-    }
-  }
-
-  const profileImageUrl = profilePic
-    ? `${process.env.NEXT_PUBLIC_API_URL?.replace("/api/v1", "")}/${profilePic}`
-    : "";
-
-  const initials = `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
+  const avatarSeed = (username || firstName || "U").trim();
+  const initials =
+    `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() ||
+    avatarSeed.slice(0, 2).toUpperCase();
   const displayName =
     [firstName, lastName].filter(Boolean).join(" ") || username || "Member";
   const selectedCountryName =
@@ -316,65 +254,31 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
           {/* LEFT RAIL: Live Identity Card & Quick Shortcuts */}
           <aside className="relative z-10 -mt-14 space-y-5 lg:col-span-4">
             <div className="rounded-3xl border border-white/10 bg-zinc-900/90 p-6 shadow-2xl backdrop-blur-xl">
-              {/* Avatar with Floating Camera Action */}
-              <div className="flex items-end justify-between gap-4">
-                <div className="relative h-24 w-24 shrink-0">
-                  <div className="h-full w-full overflow-hidden rounded-2xl border-2 border-amber-400/40 bg-zinc-950 shadow-xl">
-                    {profilePic ? (
-                      <button
-                        type="button"
-                        onClick={() => setShowProfileImage(true)}
-                        className="block h-full w-full cursor-zoom-in"
-                        aria-label="View profile picture"
-                      >
-                        <img
-                          src={profileImageUrl}
-                          alt={displayName}
-                          className="h-full w-full object-cover transition-transform duration-200 hover:scale-105"
-                        />
-                      </button>
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-400/20 via-zinc-900 to-zinc-950 text-2xl font-bold text-amber-300">
-                        {initials || "U"}
-                      </div>
-                    )}
-                  </div>
-
-                  <label
-                    htmlFor="profile-picture"
-                    title="Upload new photo"
-                    className={`absolute -right-2 -bottom-2 flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-zinc-950 bg-amber-400 text-zinc-950 shadow-lg transition hover:bg-amber-300 ${
-                      profileImageLoading ? "pointer-events-none opacity-60" : ""
-                    }`}
-                  >
-                    {profileImageLoading ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Camera className="h-4 w-4" />
-                    )}
-                  </label>
+              {/* Deterministic Avatar + Visibility Pill */}
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-400/40 bg-gradient-to-br from-amber-400/20 via-zinc-900 to-zinc-950 text-2xl font-bold text-amber-300 shadow-xl">
+                  {initials}
                 </div>
 
-                {profilePic && (
-                  <button
-                    type="button"
-                    onClick={handleProfileImageRemove}
-                    disabled={profileImageLoading}
-                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-red-500/25 bg-red-500/10 px-2.5 text-xs font-medium text-red-300 transition hover:border-red-500/40 hover:bg-red-500/20 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    Remove
-                  </button>
-                )}
-
-                <input
-                  id="profile-picture"
-                  type="file"
-                  accept="image/*"
-                  onChange={handleProfileImageUpload}
-                  disabled={profileImageLoading}
-                  className="hidden"
-                />
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                    isProfilePublic
+                      ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+                      : "border-zinc-700 bg-zinc-800/80 text-zinc-300"
+                  }`}
+                >
+                  {isProfilePublic ? (
+                    <>
+                      <Globe className="h-3 w-3 text-emerald-400" />
+                      Public
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-3 w-3 text-zinc-400" />
+                      Private
+                    </>
+                  )}
+                </span>
               </div>
 
               {/* Live Preview Metadata + Verification Status */}
@@ -439,6 +343,18 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                   </div>
                 )}
               </div>
+
+              {user.username && (
+                <div className="mt-4 border-t border-white/10 pt-4">
+                  <Link
+                    href={`/users/${encodeURIComponent(user.username)}`}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-amber-400/40 hover:bg-amber-400/10 hover:text-amber-300"
+                  >
+                    <span>View Public Profile</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              )}
             </div>
 
             {/* Quick Cinema Library Links */}
@@ -487,7 +403,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                     Public Identity
                   </h2>
                   <p className="text-xs text-zinc-400">
-                    How your name, handle, and bio appear across reviews and
+                    Your handle, bio, and visibility across public reviews and
                     lists.
                   </p>
                 </div>
@@ -551,6 +467,55 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                     onChange={(e) => setBio(e.target.value)}
                     className="rounded-xl border border-white/10 bg-zinc-950/90 px-4 py-3 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition hover:border-white/20 focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
                   />
+                </div>
+
+                {/* Public Profile Visibility Toggle */}
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-zinc-950/70 p-4">
+                    <div className="flex items-start gap-3">
+                      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/10 text-amber-400">
+                        {isProfilePublic ? (
+                          <Globe className="h-4 w-4" />
+                        ) : (
+                          <EyeOff className="h-4 w-4 text-zinc-400" />
+                        )}
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="isProfilePublic"
+                          className="cursor-pointer text-xs font-semibold text-white"
+                        >
+                          Public Profile Visibility
+                        </label>
+                        <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">
+                          {isProfilePublic
+                            ? "Anyone can view your bio, stats, reviews, and bookmarks on your profile page."
+                            : "Your profile is hidden from others. Only your username will appear on reviews you write."}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      id="isProfilePublic"
+                      type="button"
+                      role="switch"
+                      aria-checked={isProfilePublic}
+                      onClick={() => setIsProfilePublic((prev) => !prev)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400/40 ${
+                        isProfilePublic
+                          ? "border-amber-400 bg-amber-400"
+                          : "border-white/15 bg-zinc-800"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
+                          isProfilePublic
+                            ? "translate-x-6 bg-zinc-950"
+                            : "translate-x-1 bg-zinc-400"
+                        }`}
+                      />
+                    </button>
+                  </div>
                 </div>
               </div>
             </section>
@@ -617,13 +582,19 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                         {hasUnsavedEmailChange ? (
                           <>
                             Save your profile first to send a verification link
-                            to <span className="font-semibold text-white">{email.trim()}</span>.
+                            to{" "}
+                            <span className="font-semibold text-white">
+                              {email.trim()}
+                            </span>
+                            .
                           </>
                         ) : verificationSent ? (
                           <>
                             Verification link sent to{" "}
-                            <span className="font-semibold text-white">{savedEmail}</span>.
-                            Check your inbox or spam folder.
+                            <span className="font-semibold text-white">
+                              {savedEmail}
+                            </span>
+                            . Check your inbox or spam folder.
                           </>
                         ) : (
                           <>
@@ -746,35 +717,6 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
           </form>
         </div>
       </div>
-
-      {/* Full-Size Avatar Lightbox */}
-      {showProfileImage && profilePic && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
-          <button
-            type="button"
-            aria-label="Close profile picture"
-            onClick={() => setShowProfileImage(false)}
-            className="absolute inset-0 cursor-default"
-          />
-
-          <div className="relative max-h-[90vh] max-w-[90vw] rounded-3xl border border-white/15 bg-zinc-900/95 p-3 shadow-2xl">
-            <button
-              type="button"
-              onClick={() => setShowProfileImage(false)}
-              aria-label="Close"
-              className="absolute top-4 right-4 z-10 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-zinc-950/90 text-zinc-200 shadow-lg transition hover:border-amber-400/50 hover:text-amber-300"
-            >
-              <X className="h-4 w-4" />
-            </button>
-
-            <img
-              src={profileImageUrl}
-              alt={displayName}
-              className="max-h-[82vh] max-w-[85vw] rounded-2xl object-contain"
-            />
-          </div>
-        </div>
-      )}
     </>
   );
 }

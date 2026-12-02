@@ -6,7 +6,7 @@ export type User = {
   email: string;
   phone: string;
   role: string;
-  profilePic?: string | null;
+  isProfilePublic?: boolean
   status: boolean;
   createdAt: string;
   updatedAt: string;
