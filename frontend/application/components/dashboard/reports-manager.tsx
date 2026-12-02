@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/api";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   Eye,
   Search,
@@ -96,8 +98,8 @@ export default function ReportsManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Filters
-  const [statusFilter, setStatusFilter] = useState<string>("pending");
+  // Filters ("All" is default)
+  const [statusFilter, setStatusFilter] = useState<string>("");
   const [targetTypeFilter, setTargetTypeFilter] = useState<string>("");
   const [searchInput, setSearchInput] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -111,6 +113,7 @@ export default function ReportsManager() {
   const [closeDuplicates, setCloseDuplicates] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [modalError, setModalError] = useState<string>("");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const fetchReports = useCallback(async () => {
     setLoading(true);
@@ -154,6 +157,20 @@ export default function ReportsManager() {
     setResolutionNote(report.resolutionNote || "");
     setCloseDuplicates(true);
     setModalError("");
+    setCopiedKey(null);
+  };
+
+  const handleCopyUsername = async (key: string, username?: string) => {
+    if (!username) return;
+    try {
+      await navigator.clipboard.writeText(username);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1800);
+    } catch {
+      // Clipboard API unavailable
+    }
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -194,7 +211,7 @@ export default function ReportsManager() {
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            {(["pending", "under_review", "resolved", "dismissed", ""] as const).map(
+            {(["", "pending", "under_review", "resolved", "dismissed"] as const).map(
               (status) => (
                 <button
                   key={status || "all"}
@@ -292,8 +309,15 @@ export default function ReportsManager() {
                 </tr>
               ) : (
                 reports.map((report) => {
-                  const targetOwnerHref = `/dashboard/customers/${report.targetOwnerId}`;
-                  const reporterHref = `/dashboard/customers/${report.reporterId}`;
+                  const targetOwnerUsername = report.targetOwner?.username;
+                  const reporterUsername = report.reporter?.username;
+
+                  const targetOwnerHref = targetOwnerUsername
+                    ? `/users/${encodeURIComponent(targetOwnerUsername)}`
+                    : `/dashboard/customers/${report.targetOwnerId}`;
+                  const reporterHref = reporterUsername
+                    ? `/users/${encodeURIComponent(reporterUsername)}`
+                    : `/dashboard/customers/${report.reporterId}`;
 
                   return (
                     <tr key={report.id} className="hover:bg-slate-50/70">
@@ -320,9 +344,11 @@ export default function ReportsManager() {
                       <td className="whitespace-nowrap px-4 py-3 text-xs">
                         <Link
                           href={targetOwnerHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
                         >
-                          @{report.targetOwner?.username || report.targetOwnerId.slice(-6)}
+                          @{targetOwnerUsername || report.targetOwnerId.slice(-6)}
                           <ExternalLink size={12} />
                         </Link>
                       </td>
@@ -330,9 +356,11 @@ export default function ReportsManager() {
                       <td className="whitespace-nowrap px-4 py-3 text-xs">
                         <Link
                           href={reporterHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 font-medium text-slate-700 hover:text-indigo-600 hover:underline"
                         >
-                          @{report.reporter?.username || report.reporterId.slice(-6)}
+                          @{reporterUsername || report.reporterId.slice(-6)}
                           <ExternalLink size={12} />
                         </Link>
                       </td>
@@ -438,26 +466,102 @@ export default function ReportsManager() {
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Reported Account
                 </p>
-                <Link
-                  href={`/dashboard/customers/${selectedReport.targetOwnerId}`}
-                  className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline"
-                >
-                  @{selectedReport.targetOwner?.username || selectedReport.targetOwnerId}
-                  <ExternalLink size={13} />
-                </Link>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  {selectedReport.targetOwner?.username ? (
+                    <Link
+                      href={`/users/${encodeURIComponent(selectedReport.targetOwner.username)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-indigo-600 hover:underline"
+                    >
+                      <span className="truncate">
+                        @{selectedReport.targetOwner.username}
+                      </span>
+                      <ExternalLink size={13} className="shrink-0" />
+                    </Link>
+                  ) : (
+                    <span className="truncate text-sm font-semibold text-slate-700">
+                      {selectedReport.targetOwnerId}
+                    </span>
+                  )}
+
+                  {selectedReport.targetOwner?.username && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyUsername(
+                          "targetOwner",
+                          selectedReport.targetOwner?.username
+                        )
+                      }
+                      title="Copy username"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:text-slate-900"
+                    >
+                      {copiedKey === "targetOwner" ? (
+                        <>
+                          <Check size={12} className="text-emerald-600" />
+                          <span className="text-emerald-600">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={12} />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Reported By
                 </p>
-                <Link
-                  href={`/dashboard/customers/${selectedReport.reporterId}`}
-                  className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-slate-800 hover:text-indigo-600 hover:underline"
-                >
-                  @{selectedReport.reporter?.username || selectedReport.reporterId}
-                  <ExternalLink size={13} />
-                </Link>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  {selectedReport.reporter?.username ? (
+                    <Link
+                      href={`/users/${encodeURIComponent(selectedReport.reporter.username)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-slate-800 hover:text-indigo-600 hover:underline"
+                    >
+                      <span className="truncate">
+                        @{selectedReport.reporter.username}
+                      </span>
+                      <ExternalLink size={13} className="shrink-0" />
+                    </Link>
+                  ) : (
+                    <span className="truncate text-sm font-semibold text-slate-700">
+                      {selectedReport.reporterId}
+                    </span>
+                  )}
+
+                  {selectedReport.reporter?.username && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyUsername(
+                          "reporter",
+                          selectedReport.reporter?.username
+                        )
+                      }
+                      title="Copy username"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:text-slate-900"
+                    >
+                      {copiedKey === "reporter" ? (
+                        <>
+                          <Check size={12} className="text-emerald-600" />
+                          <span className="text-emerald-600">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={12} />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
