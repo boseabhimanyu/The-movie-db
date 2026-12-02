@@ -156,6 +156,7 @@ func (r *UserRepository) Update(
 			"date_of_birth":             user.DateOfBirth,
 			"bio":                       user.Bio,
 			"country":                   user.Country,
+			"is_profile_public":         user.IsProfilePublic,
 			"two_factor_enabled":        user.TwoFactorEnabled,
 			"two_factor_secret":         user.TwoFactorSecret,
 			"two_factor_pending_secret": user.TwoFactorPendingSecret,

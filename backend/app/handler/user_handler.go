@@ -3,10 +3,12 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"movie-app/apperrors"
 	"movie-app/dto"
+	"movie-app/models"
 	"movie-app/services"
 	"movie-app/validation"
 
@@ -413,4 +415,111 @@ func (h *UserHandler) ListCountries(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"countries": validation.Countries,
 	})
+}
+
+func (h *UserHandler) GetPublicProfile(c *gin.Context) {
+	username := c.Param("username")
+	viewerID := c.GetString("userID")
+
+	profile, err := h.userService.GetPublicProfile(
+		c.Request.Context(),
+		username,
+		viewerID,
+	)
+	if err != nil {
+		if errors.Is(err, apperrors.ErrUserNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "user not found",
+			})
+			return
+		}
+
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "unable to fetch user profile",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, profile)
+}
+
+func (h *UserHandler) GetPublicUserReviews(c *gin.Context) {
+	username := c.Param("username")
+	viewerID := c.GetString("userID")
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	mediaType := models.MediaType(strings.TrimSpace(c.Query("mediaType")))
+
+	res, err := h.userService.GetPublicUserReviews(
+		c.Request.Context(),
+		username,
+		viewerID,
+		mediaType,
+		page,
+		limit,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, apperrors.ErrUserNotFound):
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "user not found",
+			})
+		case errors.Is(err, apperrors.ErrPrivateProfile):
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": "this profile is private",
+			})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "unable to fetch user reviews",
+			})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *UserHandler) GetPublicUserBookmarks(c *gin.Context) {
+	username := c.Param("username")
+	viewerID := c.GetString("userID")
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+
+	var mediaTypePtr *models.BookmarkMediaType
+	if rawType := strings.TrimSpace(c.Query("mediaType")); rawType != "" {
+		mt := models.BookmarkMediaType(rawType)
+		if mt == models.BookmarkMediaTypeMovie || mt == models.BookmarkMediaTypeShow {
+			mediaTypePtr = &mt
+		}
+	}
+
+	res, err := h.userService.GetPublicUserBookmarks(
+		c.Request.Context(),
+		username,
+		viewerID,
+		mediaTypePtr,
+		page,
+		limit,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, apperrors.ErrUserNotFound):
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "user not found",
+			})
+		case errors.Is(err, apperrors.ErrPrivateProfile):
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": "this profile is private",
+			})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "unable to fetch user bookmarks",
+			})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, res)
 }

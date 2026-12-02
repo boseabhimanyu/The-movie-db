@@ -19,17 +19,32 @@ import (
 
 type UserService struct {
 	userRepository repository.UserRepository
+	reviewRepo     repository.ReviewRepository
+	bookmarkRepo   repository.BookmarkRepository
+	movieRepo      repository.MovieRepository
+	showRepo       repository.ShowRepository
+	reviewService  *ReviewService
 	totpService    *TOTPService
 	config         config.Config
 }
 
 func NewUserService(
 	userRepository repository.UserRepository,
+	reviewRepo repository.ReviewRepository,
+	bookmarkRepo repository.BookmarkRepository,
+	movieRepo repository.MovieRepository,
+	showRepo repository.ShowRepository,
+	reviewService *ReviewService,
 	totpService *TOTPService,
 	cfg config.Config,
 ) *UserService {
 	return &UserService{
 		userRepository: userRepository,
+		reviewRepo:     reviewRepo,
+		bookmarkRepo:   bookmarkRepo,
+		movieRepo:      movieRepo,
+		showRepo:       showRepo,
+		reviewService:  reviewService,
 		totpService:    totpService,
 		config:         cfg,
 	}
@@ -181,6 +196,11 @@ func (s *UserService) UpdateProfile(
 		}
 
 		user.DateOfBirth = dateOfBirth
+		hasUpdates = true
+	}
+
+	if req.IsProfilePublic != nil {
+		user.IsProfilePublic = *req.IsProfilePublic
 		hasUpdates = true
 	}
 
@@ -870,4 +890,215 @@ func (s *UserService) getTOTPEncryptionService() (
 	return NewTOTPEncryptionService(
 		s.config.TOTPEncryptionKey,
 	)
+}
+
+func (s *UserService) resolveActivePublicUser(
+	ctx context.Context,
+	username string,
+) (*models.User, error) {
+	cleaned := strings.TrimPrefix(strings.TrimSpace(username), "@")
+	if cleaned == "" {
+		return nil, apperrors.ErrUserNotFound
+	}
+
+	user, err := s.userRepository.FindByUsername(ctx, cleaned)
+	if err != nil {
+		return nil, err
+	}
+
+	if !user.Status {
+		return nil, apperrors.ErrUserNotFound
+	}
+
+	return user, nil
+}
+
+func (s *UserService) GetPublicProfile(
+	ctx context.Context,
+	username string,
+	viewerID string,
+) (*dto.PublicUserProfileResponse, error) {
+	user, err := s.resolveActivePublicUser(ctx, username)
+	if err != nil {
+		return nil, err
+	}
+
+	userID := user.ID.Hex()
+	isOwner := viewerID != "" && viewerID == userID
+	isPublic := user.IsProfilePublic
+
+	if !isPublic && !isOwner {
+		return &dto.PublicUserProfileResponse{
+			ID:              userID,
+			Username:        user.Username,
+			IsProfilePublic: false,
+			IsOwner:         false,
+		}, nil
+	}
+
+	totalReviews, avgRating, err := s.reviewRepo.GetUserStats(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	_, totalBookmarks, err := s.bookmarkRepo.List(ctx, repository.BookmarkListFilter{
+		UserID: userID,
+		Skip:   0,
+		Limit:  1,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	memberSince := user.CreatedAt
+
+	return &dto.PublicUserProfileResponse{
+		ID:              userID,
+		Username:        user.Username,
+		Bio:             user.Bio,
+		IsProfilePublic: isPublic,
+		IsOwner:         isOwner,
+		MemberSince:     &memberSince,
+		Stats: &dto.PublicUserStats{
+			TotalReviews:   totalReviews,
+			AverageRating:  avgRating,
+			TotalBookmarks: totalBookmarks,
+		},
+	}, nil
+}
+
+func (s *UserService) GetPublicUserReviews(
+	ctx context.Context,
+	username string,
+	viewerID string,
+	mediaType models.MediaType,
+	page, limit int,
+) (dto.PublicUserReviewsResponse, error) {
+	user, err := s.resolveActivePublicUser(ctx, username)
+	if err != nil {
+		return dto.PublicUserReviewsResponse{}, err
+	}
+
+	userID := user.ID.Hex()
+	isOwner := viewerID != "" && viewerID == userID
+	if !user.IsProfilePublic && !isOwner {
+		return dto.PublicUserReviewsResponse{}, apperrors.ErrPrivateProfile
+	}
+
+	results, pagination, err := s.reviewService.GetUserReviews(
+		ctx,
+		userID,
+		viewerID,
+		mediaType,
+		page,
+		limit,
+	)
+	if err != nil {
+		return dto.PublicUserReviewsResponse{}, err
+	}
+
+	return dto.PublicUserReviewsResponse{
+		Results:    results,
+		Pagination: pagination,
+	}, nil
+}
+
+func (s *UserService) GetPublicUserBookmarks(
+	ctx context.Context,
+	username string,
+	viewerID string,
+	mediaType *models.BookmarkMediaType,
+	page, limit int,
+) (dto.PublicUserBookmarksResponse, error) {
+	user, err := s.resolveActivePublicUser(ctx, username)
+	if err != nil {
+		return dto.PublicUserBookmarksResponse{}, err
+	}
+
+	userID := user.ID.Hex()
+	isOwner := viewerID != "" && viewerID == userID
+	if !user.IsProfilePublic && !isOwner {
+		return dto.PublicUserBookmarksResponse{}, apperrors.ErrPrivateProfile
+	}
+
+	page, limit = normalizePagination(page, limit)
+	skip := int64((page - 1) * limit)
+
+	bookmarks, total, err := s.bookmarkRepo.List(ctx, repository.BookmarkListFilter{
+		UserID:    userID,
+		MediaType: mediaType,
+		Skip:      skip,
+		Limit:     int64(limit),
+	})
+	if err != nil {
+		return dto.PublicUserBookmarksResponse{}, err
+	}
+
+	mediaCache := make(map[string]*dto.ReviewMediaSummary)
+	items := make([]dto.PublicUserBookmarkItem, 0, len(bookmarks))
+
+	for _, b := range bookmarks {
+		cacheKey := string(b.MediaType) + ":" + b.MediaID
+		mediaSummary, cached := mediaCache[cacheKey]
+		if !cached {
+			mediaSummary = s.lookupBookmarkMedia(ctx, b.MediaType, b.MediaID)
+			mediaCache[cacheKey] = mediaSummary
+		}
+
+		items = append(items, dto.PublicUserBookmarkItem{
+			ID:        b.ID.Hex(),
+			MediaType: b.MediaType,
+			MediaID:   b.MediaID,
+			Media:     mediaSummary,
+			CreatedAt: b.CreatedAt,
+		})
+	}
+
+	totalPages := int((total + int64(limit) - 1) / int64(limit))
+
+	return dto.PublicUserBookmarksResponse{
+		Results: items,
+		Pagination: dto.PaginationResponse{
+			Page:       page,
+			Limit:      limit,
+			TotalPages: totalPages,
+			TotalItems: int(total),
+		},
+	}, nil
+}
+
+func (s *UserService) lookupBookmarkMedia(
+	ctx context.Context,
+	mediaType models.BookmarkMediaType,
+	mediaID string,
+) *dto.ReviewMediaSummary {
+	switch mediaType {
+	case models.BookmarkMediaTypeMovie:
+		if s.movieRepo != nil {
+			if m, err := s.movieRepo.FindByIDOrSlug(ctx, mediaID); err == nil && m != nil {
+				return &dto.ReviewMediaSummary{
+					ID:     m.ID.Hex(),
+					Type:   models.MediaTypeMovie,
+					Slug:   m.IDs.Slug,
+					Title:  m.Title,
+					Year:   m.Year,
+					Poster: m.Artwork.Poster,
+				}
+			}
+		}
+	case models.BookmarkMediaTypeShow:
+		if s.showRepo != nil {
+			if sh, err := s.showRepo.FindByIDOrSlug(ctx, mediaID); err == nil && sh != nil {
+				return &dto.ReviewMediaSummary{
+					ID:     sh.ID.Hex(),
+					Type:   models.MediaTypeShow,
+					Slug:   sh.IDs.Slug,
+					Title:  sh.Title,
+					Year:   sh.Year,
+					Poster: sh.Artwork.Poster,
+				}
+			}
+		}
+	}
+	return nil
 }

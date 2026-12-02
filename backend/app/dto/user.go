@@ -1,6 +1,9 @@
 package dto
 
-import "movie-app/models"
+import (
+	"movie-app/models"
+	"time"
+)
 
 // UpdateUserProfileRequest contains fields that can be
 // partially updated.
@@ -12,10 +15,11 @@ type UpdateUserProfileRequest struct {
 	Username  *string `json:"username"`
 	Email     *string `json:"email"`
 
-	Bio         *string `json:"bio"`
-	Country     *string `json:"country"`
-	Phone       *string `json:"phone"`
-	DateOfBirth *string `json:"dateOfBirth"`
+	Bio             *string `json:"bio"`
+	Country         *string `json:"country"`
+	Phone           *string `json:"phone"`
+	DateOfBirth     *string `json:"dateOfBirth"`
+	IsProfilePublic *bool   `json:"isProfilePublic"`
 }
 
 type ChangeUserPasswordRequest struct {
@@ -43,4 +47,38 @@ type Pagination struct {
 
 type UserStatusRequest struct {
 	Status *bool `json:"status"`
+}
+
+type PublicUserStats struct {
+	TotalReviews   int64   `json:"totalReviews"`
+	AverageRating  float64 `json:"averageRating"`
+	TotalBookmarks int64   `json:"totalBookmarks"`
+}
+
+type PublicUserProfileResponse struct {
+	ID              string           `json:"id"`
+	Username        string           `json:"username"`
+	Bio             string           `json:"bio,omitempty"`
+	IsProfilePublic bool             `json:"isProfilePublic"`
+	IsOwner         bool             `json:"isOwner"`
+	MemberSince     *time.Time       `json:"memberSince,omitempty"`
+	Stats           *PublicUserStats `json:"stats,omitempty"`
+}
+
+type PublicUserBookmarkItem struct {
+	ID        string                   `json:"id"`
+	MediaType models.BookmarkMediaType `json:"mediaType"`
+	MediaID   string                   `json:"mediaId"`
+	Media     *ReviewMediaSummary      `json:"media"`
+	CreatedAt time.Time                `json:"createdAt"`
+}
+
+type PublicUserReviewsResponse struct {
+	Results    []ReviewResponse   `json:"results"`
+	Pagination PaginationResponse `json:"pagination"`
+}
+
+type PublicUserBookmarksResponse struct {
+	Results    []PublicUserBookmarkItem `json:"results"`
+	Pagination PaginationResponse       `json:"pagination"`
 }

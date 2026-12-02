@@ -169,48 +169,6 @@ func NewRouter(
 	)
 
 	// ------------------------------------------------------------------
-	// Services / handlers
-	// ------------------------------------------------------------------
-
-	userService := services.NewUserService(userRepository, totpService, cfg)
-	userHandler := handler.NewUserHandler(userService)
-	modWordRepo := mongorepo.NewModerationWordRepository(database)
-	pageRepository := mongorepo.NewPageRepository(database)
-	menuRepository := mongorepo.NewMenuRepository(database)
-	menuService := services.NewMenuService(
-		menuRepository,
-		pageRepository,
-		settingsService,
-	)
-
-	passwordResetService := services.NewPasswordResetService(
-		userRepository,
-		passwordResetRepo,
-		refreshTokenRepository,
-		userService,
-		totpService,
-		emailService,
-		cfg,
-	)
-	authHandler := handler.NewAuthHandler(authService, userService, emailVerificationService, passwordResetService, cfg)
-	pageService := services.NewPageService(pageRepository)
-	pageHandler := handler.NewPageHandler(pageService)
-	menuHandler := handler.NewMenuHandler(menuService)
-	settingsHandler := handler.NewSettingsHandler(settingsService)
-
-	modWordService := services.NewModerationWordService(modWordRepo)
-	modWordHandler := handler.NewModerationWordHandler(modWordService)
-	reportHandler := handler.NewReportHandler(reportService)
-	startupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if blocked, allowed, err := modWordRepo.GetAllGrouped(startupCtx); err == nil {
-		sanitizer.ConfigureProfanityFilter(blocked, allowed)
-	} else {
-		log.Printf("Failed to load moderation words from db, using defaults: %v", err)
-	}
-
-	// ------------------------------------------------------------------
 	// Media integrations, services & handlers
 	// ------------------------------------------------------------------
 
@@ -255,6 +213,49 @@ func NewRouter(
 	movieHandler := handler.NewMovieHandler(movieService)
 	showHandler := handler.NewShowHandler(showService)
 	reviewHandler := handler.NewReviewHandler(reviewService)
+
+	// ------------------------------------------------------------------
+	// Services / handlers
+	// ------------------------------------------------------------------
+
+	userService := services.NewUserService(userRepository, reviewRepository, bookmarkRepository, movieRepository, showRepository, reviewService, totpService, cfg)
+	userHandler := handler.NewUserHandler(userService)
+	modWordRepo := mongorepo.NewModerationWordRepository(database)
+	pageRepository := mongorepo.NewPageRepository(database)
+	menuRepository := mongorepo.NewMenuRepository(database)
+	menuService := services.NewMenuService(
+		menuRepository,
+		pageRepository,
+		settingsService,
+	)
+
+	passwordResetService := services.NewPasswordResetService(
+		userRepository,
+		passwordResetRepo,
+		refreshTokenRepository,
+		userService,
+		totpService,
+		emailService,
+		cfg,
+	)
+	authHandler := handler.NewAuthHandler(authService, userService, emailVerificationService, passwordResetService, cfg)
+	pageService := services.NewPageService(pageRepository)
+	pageHandler := handler.NewPageHandler(pageService)
+	menuHandler := handler.NewMenuHandler(menuService)
+	settingsHandler := handler.NewSettingsHandler(settingsService)
+
+	modWordService := services.NewModerationWordService(modWordRepo)
+	modWordHandler := handler.NewModerationWordHandler(modWordService)
+	reportHandler := handler.NewReportHandler(reportService)
+	startupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if blocked, allowed, err := modWordRepo.GetAllGrouped(startupCtx); err == nil {
+		sanitizer.ConfigureProfanityFilter(blocked, allowed)
+	} else {
+		log.Printf("Failed to load moderation words from db, using defaults: %v", err)
+	}
+
 	// ------------------------------------------------------------------
 	// Health / readiness
 	// ------------------------------------------------------------------
@@ -560,6 +561,12 @@ func NewRouter(
 	api.GET("/people/popular", personHandler.GetPopular)
 	api.GET("/people/:id", personHandler.GetDetails)
 	api.GET("/people/search", personHandler.Search)
+
+	// Public user profiles
+	users := api.Group("/user", optionalAuthMiddleware)
+	users.GET("/:username", userHandler.GetPublicProfile)
+	users.GET("/:username/reviews", userHandler.GetPublicUserReviews)
+	users.GET("/:username/bookmarks", userHandler.GetPublicUserBookmarks)
 
 	// Reviews & ratings
 	RegisterReviewRoutes(

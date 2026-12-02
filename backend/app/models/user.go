@@ -24,8 +24,9 @@ type User struct {
 	Country   string `bson:"country" json:"country"`
 	Phone     string `bson:"phone" json:"phone"`
 
-	Role   UserRole `bson:"role" json:"role"`
-	Status bool     `bson:"status" json:"status"`
+	Role            UserRole `bson:"role" json:"role"`
+	Status          bool     `bson:"status" json:"status"`
+	IsProfilePublic bool     `bson:"is_profile_public" json:"isProfilePublic"`
 
 	PasswordHash string `bson:"password_hash" json:"-"`
 
@@ -45,11 +46,13 @@ type User struct {
 
 func NewCustomerUser() User {
 	now := time.Now().UTC()
+	defaultPublic := true
 
 	return User{
-		Role:      RoleCustomer,
-		Status:    true,
-		CreatedAt: now,
-		UpdatedAt: now,
+		Role:            RoleCustomer,
+		Status:          true,
+		IsProfilePublic: defaultPublic,
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
 }

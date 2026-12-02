@@ -355,3 +355,44 @@ func (r *reviewRepository) DeleteByID(ctx context.Context, reviewID string) erro
 	}
 	return nil
 }
+
+func (r *reviewRepository) GetUserStats(
+	ctx context.Context,
+	userID string,
+) (int64, float64, error) {
+	uid, err := bson.ObjectIDFromHex(userID)
+	if err != nil {
+		return 0, 0, nil
+	}
+
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"userId": uid}}},
+		{{Key: "$group", Value: bson.M{
+			"_id":           nil,
+			"totalRatings":  bson.M{"$sum": 1},
+			"averageRating": bson.M{"$avg": "$rating"},
+		}}},
+	}
+
+	cursor, err := r.col.Aggregate(ctx, pipeline)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer cursor.Close(ctx)
+
+	type aggResult struct {
+		TotalRatings  int64   `bson:"totalRatings"`
+		AverageRating float64 `bson:"averageRating"`
+	}
+
+	var results []aggResult
+	if err := cursor.All(ctx, &results); err != nil {
+		return 0, 0, err
+	}
+	if len(results) == 0 {
+		return 0, 0, nil
+	}
+
+	roundedAvg := float64(int(results[0].AverageRating*10+0.5)) / 10
+	return results[0].TotalRatings, roundedAvg, nil
+}

@@ -22,6 +22,7 @@ type ReviewRepository interface {
 	ListByMedia(ctx context.Context, mediaType models.MediaType, mediaID string, sort ReviewSort, onlyWritten bool, page, limit int) ([]models.Review, int64, error)
 	ListByUser(ctx context.Context, userID string, mediaType models.MediaType, page, limit int) ([]models.Review, int64, error)
 	GetMediaStats(ctx context.Context, mediaType models.MediaType, mediaID string) (models.MediaRatingStats, error)
+	GetUserStats(ctx context.Context, userID string) (int64, float64, error)
 	ToggleHelpful(ctx context.Context, reviewID, userID string) (*models.Review, bool, error)
 	DeleteByID(ctx context.Context, reviewID string) error
 }
