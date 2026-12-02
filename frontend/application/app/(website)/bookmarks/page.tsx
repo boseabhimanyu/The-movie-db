@@ -241,6 +241,17 @@ export default function BookmarksPage() {
 
   const hasMore = items.length < totalItems;
 
+  const [showSkeleton, setShowSkeleton] = useState(false);
+
+  useEffect(() => {
+    if (!loading) {
+      setShowSkeleton(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowSkeleton(true), 150);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
   if (authLoading) {
     return (
       <main className="flex min-h-[60vh] items-center justify-center bg-zinc-950">
@@ -339,17 +350,27 @@ export default function BookmarksPage() {
           </div>
         </div>
 
-        <div className="mt-8">
-          {loading ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {Array.from({ length: 12 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="aspect-[2/3] animate-pulse rounded-2xl bg-zinc-900"
-                />
-              ))}
-            </div>
-          ) : visibleItems.length === 0 ? (
+        <div className="mt-8 min-h-[340px]">
+  {loading ? (
+    showSkeleton ? (
+      bookmarkedKeys.size > 0 || bookmarksLoading ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {Array.from({
+            length: bookmarksLoading ? 6 : Math.min(bookmarkedKeys.size, 12),
+          }).map((_, i) => (
+            <div
+              key={i}
+              className="aspect-[2/3] animate-pulse rounded-2xl bg-zinc-900"
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="flex h-[340px] items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-amber-400" />
+        </div>
+      )
+    ) : null
+  ) : visibleItems.length === 0 ? (
             <div className="rounded-3xl border border-white/10 bg-zinc-900/60 p-12 text-center">
               <Bookmark className="mx-auto h-8 w-8 text-amber-400/80" />
               <p className="mt-3 text-base font-semibold text-white">

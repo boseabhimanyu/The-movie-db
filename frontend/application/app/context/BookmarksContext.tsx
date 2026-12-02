@@ -27,9 +27,14 @@ export interface BookmarkItem {
   createdAt: string;
 }
 
+const EMPTY_ITEMS: BookmarkItem[] = [];
+const EMPTY_SET = new Set<string>();
+
 interface BookmarksContextValue {
+  bookmarks: BookmarkItem[];
   bookmarkedKeys: Set<string>;
   bookmarksLoading: boolean;
+  bookmarksReady: boolean;
   isBookmarked: (mediaType: BookmarkMediaType, mediaId?: string | number) => boolean;
   isPending: (mediaType: BookmarkMediaType, mediaId?: string | number) => boolean;
   toggleBookmark: (
@@ -46,8 +51,6 @@ interface BookmarksContextValue {
 const BookmarksContext = createContext<BookmarksContextValue | undefined>(
   undefined
 );
-
-const EMPTY_SET = new Set<string>();
 
 function makeKey(mediaType: BookmarkMediaType, mediaId?: string | number): string {
   return `${mediaType}:${String(mediaId ?? "").trim().toLowerCase()}`;
@@ -80,20 +83,22 @@ export function BookmarksProvider({
   // Once auth finishes loading on client, trust contextUser (which becomes null on logout)
   const effectiveUser = authLoading ? (contextUser ?? initialUser ?? null) : contextUser;
   const activeUserId = effectiveUser?.id ?? null;
-  const isAuthenticated = Boolean(activeUserId);
 
   const [store, setStore] = useState<{
     ownerId: string | null;
     keys: Set<string>;
-  }>({ ownerId: null, keys: EMPTY_SET });
+    items: BookmarkItem[];
+    ready: boolean;
+  }>({ ownerId: null, keys: EMPTY_SET, items: EMPTY_ITEMS, ready: false });
 
   const [pendingKeys, setPendingKeys] = useState<Set<string>>(EMPTY_SET);
   const [bookmarksLoading, setBookmarksLoading] = useState<boolean>(false);
   const loadedUserIdRef = useRef<string | null>(null);
 
-  // Scoped to the active user; automatically empty on logout with zero effect setState
-  const bookmarkedKeys =
-    activeUserId && store.ownerId === activeUserId ? store.keys : EMPTY_SET;
+  const isCurrentOwner = Boolean(activeUserId && store.ownerId === activeUserId);
+  const bookmarkedKeys = isCurrentOwner ? store.keys : EMPTY_SET;
+  const bookmarks = isCurrentOwner ? store.items : EMPTY_ITEMS;
+  const bookmarksReady = isCurrentOwner && store.ready;
 
   const refreshBookmarks = useCallback(async (): Promise<BookmarkItem[]> => {
     if (!activeUserId) {
@@ -123,11 +128,16 @@ export function BookmarksProvider({
             if (prev.keys.has(pKey)) next.add(pKey);
           }
         }
-        return { ownerId: targetUserId, keys: next };
+        return { ownerId: targetUserId, keys: next, items: list, ready: true };
       });
 
       return list;
     } catch {
+      setStore((prev) =>
+        prev.ownerId === targetUserId
+          ? { ...prev, ready: true }
+          : { ownerId: targetUserId, keys: EMPTY_SET, items: EMPTY_ITEMS, ready: true }
+      );
       return [];
     } finally {
       setBookmarksLoading(false);
@@ -174,14 +184,20 @@ export function BookmarksProvider({
           `/auth/bookmarks/${mediaType}/${encodeURIComponent(raw)}/status`
         );
         setStore((prev) => {
-          const base =
-            prev.ownerId === targetUserId ? new Set(prev.keys) : new Set<string>();
+          const isOwner = prev.ownerId === targetUserId;
+          const baseKeys = isOwner ? new Set(prev.keys) : new Set<string>();
+          const baseItems = isOwner ? prev.items : EMPTY_ITEMS;
           if (res.data?.bookmarked) {
-            base.add(key);
+            baseKeys.add(key);
           } else {
-            base.delete(key);
+            baseKeys.delete(key);
           }
-          return { ownerId: targetUserId, keys: base };
+          return {
+            ownerId: targetUserId,
+            keys: baseKeys,
+            items: baseItems,
+            ready: isOwner ? prev.ready : false,
+          };
         });
       } catch {
         // Ignore transient error
@@ -205,16 +221,36 @@ export function BookmarksProvider({
       const wasBookmarked = bookmarkedKeys.has(key);
       const nextState = !wasBookmarked;
 
+      // Capture previous items so rollback restores them cleanly on error
+      const previousItems =
+        store.ownerId === targetUserId ? store.items : EMPTY_ITEMS;
+
       setPendingKeys((prev) => new Set(prev).add(key));
       setStore((prev) => {
-        const base =
-          prev.ownerId === targetUserId ? new Set(prev.keys) : new Set<string>();
+        const isOwner = prev.ownerId === targetUserId;
+        const baseKeys = isOwner ? new Set(prev.keys) : new Set<string>();
+        const baseItems = isOwner ? [...prev.items] : [];
+
         if (nextState) {
-          base.add(key);
+          baseKeys.add(key);
         } else {
-          base.delete(key);
+          baseKeys.delete(key);
         }
-        return { ownerId: targetUserId, keys: base };
+
+        const nextItems = nextState
+          ? baseItems
+          : baseItems.filter(
+              (item) =>
+                makeKey(item.mediaType, item.mediaId) !== key &&
+                (!item.slug || makeKey(item.mediaType, item.slug) !== key)
+            );
+
+        return {
+          ownerId: targetUserId,
+          keys: baseKeys,
+          items: nextItems,
+          ready: isOwner ? prev.ready : false,
+        };
       });
 
       try {
@@ -234,7 +270,17 @@ export function BookmarksProvider({
             if (savedItem?.slug) {
               next.add(makeKey(mediaType, savedItem.slug));
             }
-            return { ownerId: targetUserId, keys: next };
+            const nextItems = savedItem
+              ? [
+                  savedItem,
+                  ...prev.items.filter(
+                    (i) =>
+                      makeKey(i.mediaType, i.mediaId) !==
+                      makeKey(mediaType, savedItem.mediaId)
+                  ),
+                ]
+              : prev.items;
+            return { ...prev, keys: next, items: nextItems };
           });
         } else {
           await api.delete(
@@ -251,7 +297,7 @@ export function BookmarksProvider({
           } else {
             next.delete(key);
           }
-          return { ownerId: targetUserId, keys: next };
+          return { ...prev, keys: next, items: previousItems };
         });
         return wasBookmarked;
       } finally {
@@ -262,13 +308,15 @@ export function BookmarksProvider({
         });
       }
     },
-    [activeUserId, bookmarkedKeys, pendingKeys]
+    [activeUserId, bookmarkedKeys, pendingKeys, store.items, store.ownerId]
   );
 
   const value = useMemo(
     () => ({
+      bookmarks,
       bookmarkedKeys,
       bookmarksLoading,
+      bookmarksReady,
       isBookmarked,
       isPending,
       toggleBookmark,
@@ -276,8 +324,10 @@ export function BookmarksProvider({
       refreshBookmarks,
     }),
     [
+      bookmarks,
       bookmarkedKeys,
       bookmarksLoading,
+      bookmarksReady,
       isBookmarked,
       isPending,
       toggleBookmark,
