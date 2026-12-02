@@ -19,7 +19,7 @@ import {
   Star,
   Tv,
 } from "lucide-react";
-
+import { AdminReviewActions } from "@/app/(website)/components/admin/AdminReviewActions";
 export interface PublicUserStats {
   totalReviews: number;
   averageRating: number;
@@ -155,7 +155,7 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
 
   const isAdminViewer = user?.role === "admin"; 
   const canViewContent = profile.isProfilePublic || isOwnProfile || isAdminViewer;
-
+  const [stats, setStats] = useState<PublicUserStats | undefined>(profile.stats);
   const fetchReviews = useCallback(
     async (page: number) => {
       if (!canViewContent) return;
@@ -479,12 +479,41 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
                             </div>
                           )}
 
-                          <div className="mt-3 flex items-center gap-1.5 text-xs text-zinc-500">
-                            <span>👍</span>
-                            <span>
-                              {review.helpfulCount} found this helpful
-                            </span>
-                          </div>
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3">
+  <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+    <span>👍</span>
+    <span>{review.helpfulCount} found this helpful</span>
+  </div>
+
+  <AdminReviewActions
+    reviewId={review.id}
+    isSpoiler={Boolean(review.isSpoiler)}
+    compact
+    onSpoilerUpdated={(reviewId, nextIsSpoiler) => {
+      setReviews((prev) =>
+        prev.map((r) =>
+          r.id === reviewId ? { ...r, isSpoiler: nextIsSpoiler } : r,
+        ),
+      );
+      setRevealedSpoilers((prev) => ({
+        ...prev,
+        [reviewId]: false,
+      }));
+    }}
+    onDeleted={(reviewId) => {
+      setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      setReviewsPagination((prev) => ({
+        ...prev,
+        totalItems: Math.max(0, prev.totalItems - 1),
+      }));
+      setStats((prev) =>
+        prev
+          ? { ...prev, totalReviews: Math.max(0, prev.totalReviews - 1) }
+          : prev,
+      );
+    }}
+  />
+</div>
                         </article>
                       );
                     })}
