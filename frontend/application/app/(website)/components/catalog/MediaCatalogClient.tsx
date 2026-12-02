@@ -44,32 +44,35 @@ export default function MediaCatalogClient({
 
   const [result, setResult] = useState<PaginatedMediaResult>(initialResult);
   const [isLoading, setIsLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const initialKey = `${initialSort}::${initialPage}`;
   const cacheRef = useRef<Record<string, PaginatedMediaResult>>({
     [initialKey]: initialResult,
   });
 
-  // Sync state if user navigates via links with new query params
+  // Sync only when external navigation / browser back-forward changes searchParams
+  const searchKey = searchParams.toString();
   useEffect(() => {
-    const nextSort =
-      searchParams.get("sort") === "popular" ? "popular" : "trending";
-    setSort(nextSort);
+    const sp = new URLSearchParams(searchKey);
+    const nextSort = sp.get("sort") === "popular" ? "popular" : "trending";
+    const parsedPage = Number(sp.get("page") ?? "1");
+    const nextPage =
+      Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
 
-    const parsedPage = Number(searchParams.get("page") ?? "1");
-    setPage(Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1);
-  }, [searchParams]);
+    setSort((prev) => (prev === nextSort ? prev : nextSort));
+    setPage((prev) => (prev === nextPage ? prev : nextPage));
+  }, [searchKey]);
 
-  // Keep browser URL synchronized with active feed & page
-  useEffect(() => {
+  function updateUrl(nextSort: SortMode, nextPage: number) {
     const params = new URLSearchParams();
-    if (sort !== "trending") params.set("sort", sort);
-    if (page > 1) params.set("page", String(page));
+    if (nextSort !== "trending") params.set("sort", nextSort);
+    if (nextPage > 1) params.set("page", String(nextPage));
 
     const queryString = params.toString();
     const nextUrl = queryString ? `${pathname}?${queryString}` : pathname;
-    router.replace(nextUrl, { scroll: false });
-  }, [sort, page, pathname, router]);
+    window.history.replaceState(null, "", nextUrl);
+  }
 
   // Fetch from backend whenever sort mode or page changes
   useEffect(() => {
@@ -78,6 +81,7 @@ export default function MediaCatalogClient({
 
     if (cached) {
       setResult(cached);
+      setFetchError(null);
       setIsLoading(false);
       return;
     }
@@ -86,6 +90,7 @@ export default function MediaCatalogClient({
 
     async function loadCatalog() {
       setIsLoading(true);
+      setFetchError(null);
       const endpoint =
         type === "movie" ? `/movies/${sort}` : `/shows/${sort}`;
 
@@ -106,14 +111,18 @@ export default function MediaCatalogClient({
         );
         cacheRef.current[cacheKey] = normalized;
         setResult(normalized);
-      } catch (error) {
-        console.error(`Failed to load ${type} catalog:`, error);
+      } catch {
+        if (!cancelled) {
+          setFetchError(
+            `Unable to load page ${page}. Please try again.`
+          );
+        }
       } finally {
         if (!cancelled) setIsLoading(false);
       }
     }
 
-    loadCatalog();
+    void loadCatalog();
 
     return () => {
       cancelled = true;
@@ -124,6 +133,15 @@ export default function MediaCatalogClient({
     if (nextSort === sort) return;
     setSort(nextSort);
     setPage(1);
+    updateUrl(nextSort, 1);
+  }
+
+  function goToPage(nextPage: number) {
+    const safePage = Math.max(1, nextPage);
+    if (safePage === page || isLoading) return;
+    setPage(safePage);
+    updateUrl(sort, safePage);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   const TitleIcon = type === "movie" ? Clapperboard : Tv;
@@ -183,7 +201,45 @@ export default function MediaCatalogClient({
 
       {/* 6-Column Catalog Grid */}
       <section className="mx-auto max-w-[1400px] px-4 pt-8 sm:px-6 lg:px-8">
-        {items.length === 0 && !isLoading ? (
+        {fetchError ? (
+          <div className="flex flex-col items-center justify-center rounded-3xl border border-rose-500/20 bg-zinc-900/50 px-6 py-16 text-center">
+            <p className="text-base font-semibold text-white">{fetchError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setFetchError(null);
+                setPage((p) => p);
+                // Force retry by clearing cache entry and re-triggering
+                delete cacheRef.current[`${sort}::${page}`];
+                setIsLoading(true);
+                api
+                  .get(type === "movie" ? `/movies/${sort}` : `/shows/${sort}`, {
+                    params: { limit: CATALOG_PAGE_LIMIT, page },
+                  })
+                  .then((res) => {
+                    const normalized = normalizePaginatedMedia(
+                      res.data,
+                      type,
+                      page,
+                      CATALOG_PAGE_LIMIT
+                    );
+                    cacheRef.current[`${sort}::${page}`] = normalized;
+                    setResult(normalized);
+                    setFetchError(null);
+                  })
+                  .catch(() => {
+                    setFetchError(
+                      `Unable to load page ${page}. Please try again.`
+                    );
+                  })
+                  .finally(() => setIsLoading(false));
+              }}
+              className="mt-4 cursor-pointer rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 hover:bg-amber-300"
+            >
+              Retry
+            </button>
+          </div>
+        ) : items.length === 0 && !isLoading ? (
           <div className="flex flex-col items-center justify-center rounded-3xl border border-white/10 bg-zinc-900/40 px-6 py-16 text-center">
             <TitleIcon className="h-10 w-10 text-zinc-600" />
             <h2 className="mt-4 text-lg font-semibold text-white">
@@ -214,10 +270,7 @@ export default function MediaCatalogClient({
             <button
               type="button"
               disabled={page <= 1 || isLoading}
-              onClick={() => {
-                setPage((p) => Math.max(1, p - 1));
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
+              onClick={() => goToPage(page - 1)}
               className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-zinc-900 px-4 text-xs font-semibold text-zinc-200 transition hover:border-amber-400/50 hover:text-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -237,10 +290,7 @@ export default function MediaCatalogClient({
                   ? page >= result.totalPages
                   : items.length < CATALOG_PAGE_LIMIT)
               }
-              onClick={() => {
-                setPage((p) => p + 1);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
+              onClick={() => goToPage(page + 1)}
               className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-zinc-900 px-4 text-xs font-semibold text-zinc-200 transition hover:border-amber-400/50 hover:text-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Next
