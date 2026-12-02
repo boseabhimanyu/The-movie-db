@@ -338,7 +338,13 @@ export default function ReportsManager() {
                   return (
                     <tr key={report.id} className="hover:bg-slate-50/70">
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
-                        <div>{report.reportCode}</div>
+                        <button
+  type="button"
+  onClick={() => openModal(report)}
+  className="cursor-pointer text-left font-mono text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
+>
+  {report.reportCode}
+</button>
                         {report.openReportsOnTarget > 1 && (
                           <span className="mt-1 inline-flex items-center gap-1 rounded bg-rose-50 px-1.5 py-0.5 font-sans text-[11px] font-medium text-rose-700">
                             <AlertTriangle size={11} />
@@ -609,22 +615,24 @@ export default function ReportsManager() {
     const snap = selectedReport.targetSnapshot || {};
     const mediaType = String(snap.mediaType ?? snap.media_type ?? "movie");
     const mediaId = String(snap.mediaId ?? snap.media_id ?? "");
-    const mediaSlug = String(snap.mediaSlug ?? snap.media_slug ?? mediaId);
+    const mediaSlug = String(snap.mediaSlug ?? snap.media_slug ?? "").trim();
     const mediaTitle = String(snap.mediaTitle ?? snap.media_title ?? "").trim();
     const isShow = mediaType === "show" || mediaType === "tv";
-    const mediaHref = mediaSlug
-      ? `/${isShow ? "shows" : "movies"}/${encodeURIComponent(mediaSlug)}`
+    const routeSegment = isShow ? "shows" : "movies";
+    const linkTarget = mediaSlug || mediaId;
+    const mediaHref = linkTarget
+      ? `/${routeSegment}/${encodeURIComponent(linkTarget)}`
       : "";
 
     return (
       <div className="space-y-2.5">
-        {/* Media Title / Link Header */}
-        {(mediaTitle || mediaId) && (
+        {(mediaTitle || mediaSlug || mediaId) && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
-            <div className="flex items-center gap-1.5 text-[11px]">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px]">
               <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-semibold uppercase text-slate-700">
                 {isShow ? "Show" : "Movie"}
               </span>
+
               {mediaHref ? (
                 <Link
                   href={mediaHref}
@@ -634,13 +642,20 @@ export default function ReportsManager() {
                 >
                   <span>
                     {mediaTitle ||
-                      `${isShow ? "Show" : "Movie"} (${mediaId.slice(-6)})`}
+                      mediaSlug ||
+                      `${isShow ? "Show" : "Movie"} #${mediaId.slice(-6)}`}
                   </span>
                   <ExternalLink size={11} />
                 </Link>
               ) : (
                 <span className="font-semibold text-slate-800">
                   {mediaTitle}
+                </span>
+              )}
+
+              {mediaSlug && (
+                <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200">
+                  /{routeSegment}/{mediaSlug}
                 </span>
               )}
             </div>

@@ -107,12 +107,6 @@ func NewRouter(
 		cfg,
 	)
 
-	reportService := services.NewReportService(
-		reportRepository,
-		reviewRepository,
-		userRepository,
-		settingsService,
-	)
 	// Initialize application settings.
 	settingsCtx, cancel := context.WithTimeout(
 		context.Background(),
@@ -180,6 +174,15 @@ func NewRouter(
 	personRepository := mongorepo.NewPersonRepository(database)
 	personService := services.NewPersonService(traktClient, personRepository, cfg)
 	personHandler := handler.NewPersonHandler(personService)
+
+	reportService := services.NewReportService(
+		reportRepository,
+		reviewRepository,
+		userRepository,
+		movieRepository,
+		showRepository,
+		settingsService,
+	)
 
 	movieService := services.NewMovieService(
 		movieRepository,

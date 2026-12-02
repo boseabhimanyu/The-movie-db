@@ -21,6 +21,8 @@ type ReportService struct {
 	reportRepo      repository.ReportRepository
 	reviewRepo      repository.ReviewRepository
 	userRepo        repository.UserRepository
+	movieRepo       repository.MovieRepository
+	showRepo        repository.ShowRepository
 	settingsService *SettingsService
 }
 
@@ -28,12 +30,16 @@ func NewReportService(
 	reportRepo repository.ReportRepository,
 	reviewRepo repository.ReviewRepository,
 	userRepo repository.UserRepository,
+	movieRepo repository.MovieRepository,
+	showRepo repository.ShowRepository,
 	settingsService *SettingsService,
 ) *ReportService {
 	return &ReportService{
 		reportRepo:      reportRepo,
 		reviewRepo:      reviewRepo,
 		userRepo:        userRepo,
+		movieRepo:       movieRepo,
+		showRepo:        showRepo,
 		settingsService: settingsService,
 	}
 }
@@ -120,6 +126,8 @@ func (s *ReportService) CreateReport(
 			"isSpoiler":      review.IsSpoiler,
 			"authorUsername": authorUsername,
 		}
+
+		s.attachMediaToSnapshot(ctx, snapshot, string(review.MediaType), review.MediaID.Hex())
 	}
 
 	if reporterOID == targetOwnerOID {
@@ -317,6 +325,23 @@ func (s *ReportService) enrichReport(ctx context.Context, r models.Report) dto.A
 		Report: r,
 	}
 
+	if r.TargetType == models.ReportTargetReview && item.TargetSnapshot != nil {
+		existingTitle, _ := item.TargetSnapshot["mediaTitle"].(string)
+		if existingTitle == "" {
+			mediaType, _ := item.TargetSnapshot["mediaType"].(string)
+			if mediaType == "" {
+				mediaType, _ = item.TargetSnapshot["media_type"].(string)
+			}
+
+			mediaID, _ := item.TargetSnapshot["mediaId"].(string)
+			if mediaID == "" {
+				mediaID, _ = item.TargetSnapshot["media_id"].(string)
+			}
+
+			s.attachMediaToSnapshot(ctx, item.TargetSnapshot, mediaType, mediaID)
+		}
+	}
+
 	if reporter, err := s.userRepo.FindByID(ctx, r.ReporterID.Hex()); err == nil && reporter != nil {
 		item.Reporter = &dto.ReportUserSummary{
 			ID:        reporter.ID.Hex(),
@@ -351,4 +376,32 @@ func (s *ReportService) enrichReport(ctx context.Context, r models.Report) dto.A
 	}
 
 	return item
+}
+
+func (s *ReportService) attachMediaToSnapshot(
+	ctx context.Context,
+	snapshot bson.M,
+	mediaType string,
+	mediaID string,
+) {
+	if snapshot == nil || strings.TrimSpace(mediaID) == "" {
+		return
+	}
+
+	switch strings.ToLower(strings.TrimSpace(mediaType)) {
+	case "movie":
+		if s.movieRepo != nil {
+			if m, err := s.movieRepo.FindByIDOrSlug(ctx, mediaID); err == nil && m != nil {
+				snapshot["mediaTitle"] = m.Title
+				snapshot["mediaSlug"] = m.IDs.Slug
+			}
+		}
+	case "show", "tv":
+		if s.showRepo != nil {
+			if sh, err := s.showRepo.FindByIDOrSlug(ctx, mediaID); err == nil && sh != nil {
+				snapshot["mediaTitle"] = sh.Title
+				snapshot["mediaSlug"] = sh.IDs.Slug
+			}
+		}
+	}
 }
