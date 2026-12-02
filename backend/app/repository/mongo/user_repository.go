@@ -183,46 +183,6 @@ func (r *UserRepository) Update(
 	return nil
 }
 
-// UpdateProfilePic updates only the user's profile picture.
-func (r *UserRepository) UpdateProfilePic(
-	ctx context.Context,
-	userID string,
-	profilePic string,
-) error {
-	ctx, cancel := context.WithTimeout(ctx, databaseTimeout)
-	defer cancel()
-
-	objectID, err := bson.ObjectIDFromHex(userID)
-	if err != nil {
-		return err
-	}
-
-	update := bson.M{
-		"$set": bson.M{
-			"profile_pic": profilePic,
-			"updated_at":  time.Now().UTC(),
-		},
-	}
-
-	result, err := r.collection.UpdateOne(
-		ctx,
-		bson.M{
-			"_id": objectID,
-		},
-		update,
-	)
-
-	if err != nil {
-		return err
-	}
-
-	if result.MatchedCount == 0 {
-		return apperrors.ErrUserNotFound
-	}
-
-	return nil
-}
-
 // UpdatePassword updates the password hash.
 func (r *UserRepository) UpdatePassword(
 	ctx context.Context,
@@ -542,6 +502,57 @@ func (r *UserRepository) UpdateLastLoginAt(
 				"last_login_at": lastLoginAt,
 			},
 		},
+	)
+	if err != nil {
+		return err
+	}
+
+	if result.MatchedCount == 0 {
+		return apperrors.ErrUserNotFound
+	}
+
+	return nil
+}
+
+// UpdateAvatar updates or clears the user's DiceBear avatar configuration.
+func (r *UserRepository) UpdateAvatar(
+	ctx context.Context,
+	userID string,
+	avatar *models.UserAvatar,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, databaseTimeout)
+	defer cancel()
+
+	objectID, err := bson.ObjectIDFromHex(userID)
+	if err != nil {
+		return apperrors.ErrInvalidUserID
+	}
+
+	now := time.Now().UTC()
+	var update bson.M
+
+	if avatar == nil {
+		update = bson.M{
+			"$unset": bson.M{
+				"avatar": "",
+			},
+			"$set": bson.M{
+				"updated_at": now,
+			},
+		}
+	} else {
+		update = bson.M{
+			"$set": bson.M{
+				"avatar":     avatar,
+				"updated_at": now,
+			},
+		}
+	}
+
+	result, err := r.collection.UpdateOne(
+		ctx,
+		bson.M{"_id": objectID},
+		update,
 	)
 	if err != nil {
 		return err

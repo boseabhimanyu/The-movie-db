@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -933,6 +934,7 @@ func (s *UserService) GetPublicProfile(
 		return &dto.PublicUserProfileResponse{
 			ID:              userID,
 			Username:        user.Username,
+			Avatar:          user.Avatar,
 			IsProfilePublic: false,
 			IsOwner:         false,
 		}, nil
@@ -958,6 +960,7 @@ func (s *UserService) GetPublicProfile(
 		ID:              userID,
 		Username:        user.Username,
 		Bio:             user.Bio,
+		Avatar:          user.Avatar,
 		IsProfilePublic: isPublic,
 		IsOwner:         isOwner,
 		MemberSince:     &memberSince,
@@ -1107,4 +1110,78 @@ func (s *UserService) lookupBookmarkMedia(
 		}
 	}
 	return nil
+}
+
+var allowedAvatarStyles = map[string]bool{
+	"adventurer": true,
+	"avataaars":  true,
+	"bottts":     true,
+	"lorelei":    true,
+	"notionists": true,
+	"personas":   true,
+	"shapes":     true,
+}
+
+func (s *UserService) UpdateAvatar(
+	ctx context.Context,
+	userID string,
+	req *dto.UpdateUserAvatarRequest,
+) (*models.User, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return nil, apperrors.ErrInvalidUserID
+	}
+
+	user, err := s.userRepository.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !user.Status {
+		return nil, apperrors.ErrInvalidCredentials
+	}
+
+	// Empty payload or empty style resets the avatar back to default initials
+	if req == nil || strings.TrimSpace(req.Style) == "" {
+		if err := s.userRepository.UpdateAvatar(ctx, userID, nil); err != nil {
+			return nil, err
+		}
+		user.Avatar = nil
+		return user, nil
+	}
+
+	style := strings.ToLower(strings.TrimSpace(req.Style))
+	if !allowedAvatarStyles[style] {
+		return nil, errors.New("unsupported avatar style")
+	}
+
+	seed := strings.TrimSpace(req.Seed)
+	if seed == "" || len(seed) > 64 {
+		return nil, errors.New("avatar seed must be between 1 and 64 characters")
+	}
+
+	var cleanOptions map[string]any
+	if len(req.Options) > 0 {
+		if len(req.Options) > 30 {
+			return nil, errors.New("too many avatar customization options")
+		}
+		rawBytes, err := json.Marshal(req.Options)
+		if err != nil || len(rawBytes) > 2048 {
+			return nil, errors.New("avatar options payload is invalid or exceeds 2KB")
+		}
+		cleanOptions = req.Options
+	}
+
+	avatar := &models.UserAvatar{
+		Style:   style,
+		Seed:    seed,
+		Options: cleanOptions,
+	}
+
+	if err := s.userRepository.UpdateAvatar(ctx, userID, avatar); err != nil {
+		return nil, err
+	}
+
+	user.Avatar = avatar
+	return user, nil
 }

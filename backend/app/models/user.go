@@ -24,9 +24,10 @@ type User struct {
 	Country   string `bson:"country" json:"country"`
 	Phone     string `bson:"phone" json:"phone"`
 
-	Role            UserRole `bson:"role" json:"role"`
-	Status          bool     `bson:"status" json:"status"`
-	IsProfilePublic bool     `bson:"is_profile_public" json:"isProfilePublic"`
+	Role            UserRole    `bson:"role" json:"role"`
+	Status          bool        `bson:"status" json:"status"`
+	IsProfilePublic bool        `bson:"is_profile_public" json:"isProfilePublic"`
+	Avatar          *UserAvatar `bson:"avatar,omitempty" json:"avatar,omitempty"`
 
 	PasswordHash string `bson:"password_hash" json:"-"`
 
@@ -55,4 +56,10 @@ func NewCustomerUser() User {
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
+}
+
+type UserAvatar struct {
+	Style   string         `bson:"style" json:"style"`
+	Seed    string         `bson:"seed" json:"seed"`
+	Options map[string]any `bson:"options,omitempty" json:"options,omitempty"`
 }

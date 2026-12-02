@@ -27,12 +27,7 @@ type UserRepository interface {
 	) (*models.User, error)
 
 	Update(ctx context.Context, user *models.User) error
-
-	UpdateProfilePic(
-		ctx context.Context,
-		userID string,
-		profilePic string,
-	) error
+	UpdateAvatar(ctx context.Context, userID string, avatar *models.UserAvatar) error
 
 	UpdatePassword(
 		ctx context.Context,

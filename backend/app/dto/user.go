@@ -56,13 +56,14 @@ type PublicUserStats struct {
 }
 
 type PublicUserProfileResponse struct {
-	ID              string           `json:"id"`
-	Username        string           `json:"username"`
-	Bio             string           `json:"bio,omitempty"`
-	IsProfilePublic bool             `json:"isProfilePublic"`
-	IsOwner         bool             `json:"isOwner"`
-	MemberSince     *time.Time       `json:"memberSince,omitempty"`
-	Stats           *PublicUserStats `json:"stats,omitempty"`
+	ID              string             `json:"id"`
+	Username        string             `json:"username"`
+	Bio             string             `json:"bio,omitempty"`
+	Avatar          *models.UserAvatar `json:"avatar,omitempty"`
+	IsProfilePublic bool               `json:"isProfilePublic"`
+	IsOwner         bool               `json:"isOwner"`
+	MemberSince     *time.Time         `json:"memberSince,omitempty"`
+	Stats           *PublicUserStats   `json:"stats,omitempty"`
 }
 
 type PublicUserBookmarkItem struct {
@@ -81,4 +82,10 @@ type PublicUserReviewsResponse struct {
 type PublicUserBookmarksResponse struct {
 	Results    []PublicUserBookmarkItem `json:"results"`
 	Pagination PaginationResponse       `json:"pagination"`
+}
+
+type UpdateUserAvatarRequest struct {
+	Style   string         `json:"style"`
+	Seed    string         `json:"seed"`
+	Options map[string]any `json:"options,omitempty"`
 }

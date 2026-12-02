@@ -377,6 +377,8 @@ func NewRouter(
 		protected.PATCH("/password", authHandler.ChangePassword)
 		protected.POST("/logout", authHandler.Logout)
 		protected.PATCH("/me", userHandler.UpdateProfile)
+		protected.PATCH("/me/avatar", userHandler.UpdateAvatar)
+		protected.DELETE("/me/avatar", userHandler.DeleteAvatar)
 		protected.GET("/settings", settingsHandler.GetCustomerSettings)
 		protected.GET("/me", userHandler.Me)
 		protected.POST(
