@@ -420,11 +420,13 @@ func (h *UserHandler) ListCountries(c *gin.Context) {
 func (h *UserHandler) GetPublicProfile(c *gin.Context) {
 	username := c.Param("username")
 	viewerID := c.GetString("userID")
+	viewerRole := c.GetString("role")
 
 	profile, err := h.userService.GetPublicProfile(
 		c.Request.Context(),
 		username,
 		viewerID,
+		viewerRole,
 	)
 	if err != nil {
 		if errors.Is(err, apperrors.ErrUserNotFound) {
@@ -446,6 +448,7 @@ func (h *UserHandler) GetPublicProfile(c *gin.Context) {
 func (h *UserHandler) GetPublicUserReviews(c *gin.Context) {
 	username := c.Param("username")
 	viewerID := c.GetString("userID")
+	viewerRole := c.GetString("role")
 
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
@@ -455,6 +458,7 @@ func (h *UserHandler) GetPublicUserReviews(c *gin.Context) {
 		c.Request.Context(),
 		username,
 		viewerID,
+		viewerRole,
 		mediaType,
 		page,
 		limit,
@@ -483,6 +487,7 @@ func (h *UserHandler) GetPublicUserReviews(c *gin.Context) {
 func (h *UserHandler) GetPublicUserBookmarks(c *gin.Context) {
 	username := c.Param("username")
 	viewerID := c.GetString("userID")
+	viewerRole := c.GetString("role")
 
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
@@ -499,6 +504,7 @@ func (h *UserHandler) GetPublicUserBookmarks(c *gin.Context) {
 		c.Request.Context(),
 		username,
 		viewerID,
+		viewerRole,
 		mediaTypePtr,
 		page,
 		limit,

@@ -917,6 +917,7 @@ func (s *UserService) GetPublicProfile(
 	ctx context.Context,
 	username string,
 	viewerID string,
+	viewerRole string,
 ) (*dto.PublicUserProfileResponse, error) {
 	user, err := s.resolveActivePublicUser(ctx, username)
 	if err != nil {
@@ -925,9 +926,10 @@ func (s *UserService) GetPublicProfile(
 
 	userID := user.ID.Hex()
 	isOwner := viewerID != "" && viewerID == userID
+	isAdmin := viewerRole == string(models.RoleAdmin)
 	isPublic := user.IsProfilePublic
 
-	if !isPublic && !isOwner {
+	if !isPublic && !isOwner && !isAdmin {
 		return &dto.PublicUserProfileResponse{
 			ID:              userID,
 			Username:        user.Username,
@@ -971,6 +973,7 @@ func (s *UserService) GetPublicUserReviews(
 	ctx context.Context,
 	username string,
 	viewerID string,
+	viewerRole string,
 	mediaType models.MediaType,
 	page, limit int,
 ) (dto.PublicUserReviewsResponse, error) {
@@ -981,7 +984,8 @@ func (s *UserService) GetPublicUserReviews(
 
 	userID := user.ID.Hex()
 	isOwner := viewerID != "" && viewerID == userID
-	if !user.IsProfilePublic && !isOwner {
+	isAdmin := viewerRole == string(models.RoleAdmin)
+	if !user.IsProfilePublic && !isOwner && !isAdmin {
 		return dto.PublicUserReviewsResponse{}, apperrors.ErrPrivateProfile
 	}
 
@@ -1007,6 +1011,7 @@ func (s *UserService) GetPublicUserBookmarks(
 	ctx context.Context,
 	username string,
 	viewerID string,
+	viewerRole string,
 	mediaType *models.BookmarkMediaType,
 	page, limit int,
 ) (dto.PublicUserBookmarksResponse, error) {
@@ -1017,7 +1022,8 @@ func (s *UserService) GetPublicUserBookmarks(
 
 	userID := user.ID.Hex()
 	isOwner := viewerID != "" && viewerID == userID
-	if !user.IsProfilePublic && !isOwner {
+	isAdmin := viewerRole == string(models.RoleAdmin)
+	if !user.IsProfilePublic && !isOwner && !isAdmin {
 		return dto.PublicUserBookmarksResponse{}, apperrors.ErrPrivateProfile
 	}
 

@@ -153,7 +153,8 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
       (user?.id === profile.id ||
         user?.username?.toLowerCase() === profile.username.toLowerCase()));
 
-  const canViewContent = profile.isProfilePublic || isOwnProfile;
+  const isAdminViewer = user?.role === "admin"; 
+  const canViewContent = profile.isProfilePublic || isOwnProfile || isAdminViewer;
 
   const fetchReviews = useCallback(
     async (page: number) => {
@@ -257,25 +258,24 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
                 {getUsernameInitials(profile.username)}
               </div>
 
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate text-xl font-bold text-white sm:text-2xl">
-                    @{profile.username}
-                  </h1>
-                  {isOwnProfile && (
-                    <span className="rounded-md bg-amber-400/15 px-2 py-0.5 text-xs font-semibold text-amber-300">
-                      You
-                    </span>
-                  )}
-                </div>
+              <div className="flex flex-wrap items-center gap-2">
+  <h1 className="truncate text-xl font-bold text-white sm:text-2xl">
+    @{profile.username}
+  </h1>
 
-                {profile.memberSince && (
-                  <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-zinc-500">
-                    <Calendar size={13} />
-                    <span>Joined {formatDate(profile.memberSince)}</span>
-                  </div>
-                )}
-              </div>
+  {isOwnProfile && (
+    <span className="rounded-md bg-amber-400/15 px-2 py-0.5 text-xs font-semibold text-amber-300">
+      You
+    </span>
+  )}
+
+  {!profile.isProfilePublic && (isOwnProfile || isAdminViewer) && (
+    <span className="inline-flex items-center gap-1 rounded-md border border-indigo-400/30 bg-indigo-400/15 px-2 py-0.5 text-xs font-semibold text-indigo-300">
+      <Lock size={11} />
+      Private Profile
+    </span>
+  )}
+</div>
             </div>
 
             {/* Action Button */}
