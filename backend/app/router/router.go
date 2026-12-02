@@ -516,6 +516,10 @@ func NewRouter(
 	admin.POST("/moderation/words", modWordHandler.AddWords)
 	admin.DELETE("/moderation/words", modWordHandler.DeleteWords)
 
+	//Admin review moderation
+	admin.PATCH("/reviews/:reviewId/spoiler", reviewHandler.AdminSetReviewSpoiler)
+	admin.DELETE("/reviews/:reviewId", reviewHandler.DeleteReview)
+
 	// Public menus
 	// api.GET("/menus/:location", menuHandler.GetPublicByLocation)
 	api.GET("/menus", menuHandler.GetAllPublic)

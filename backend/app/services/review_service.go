@@ -518,3 +518,20 @@ func (s *ReviewService) lookupMediaSummary(
 	}
 	return nil
 }
+
+func (s *ReviewService) AdminSetReviewSpoiler(
+	ctx context.Context,
+	reviewID string,
+	viewerID string,
+	isSpoiler bool,
+) (*dto.ReviewResponse, error) {
+	updated, err := s.reviewRepo.SetSpoiler(ctx, reviewID, isSpoiler)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, apperrors.ErrReviewNotFound
+		}
+		return nil, err
+	}
+
+	return s.hydrateSingleReview(ctx, updated, viewerID, true), nil
+}

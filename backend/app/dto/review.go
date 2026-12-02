@@ -57,3 +57,7 @@ type MediaReviewsListResponse struct {
 	Results    []ReviewResponse        `json:"results"`
 	Pagination PaginationResponse      `json:"pagination"`
 }
+
+type AdminSetSpoilerRequest struct {
+	IsSpoiler *bool `json:"isSpoiler"`
+}

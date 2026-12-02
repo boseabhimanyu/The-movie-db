@@ -520,6 +520,37 @@
           "response": []
         },
         {
+          "name": "Reports",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetType\": \"user\",\n  \"targetId\": \"67483a1b9c2d4e5f6a7b8c9e\",\n  \"reason\": \"impersonation\",\n  \"description\": \"Using official staff branding and pretending to be an admin.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:{{port}}/api/v1/auth/reports",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "{{port}}",
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "reports"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Get Settings",
           "protocolProfileBehavior": {
             "disableBodyPruning": true
@@ -585,6 +616,68 @@
           "response": []
         },
         {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"ranjit\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:{{port}}/api/v1/auth/forgot-password",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "{{port}}",
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "forgot-password"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"51a002b4def9f85af56fce99fa9db90edafb1f7c743a08090e8108bf15035856\",\n  \"code\":\"\",\n  \"newPassword\": \"Rat@1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:{{port}}/api/v1/auth/reset-password",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "{{port}}",
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "reset-password"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Update profile info",
           "request": {
             "method": "PATCH",
@@ -610,74 +703,6 @@
                 "v1",
                 "auth",
                 "me"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Upload/update profile image",
-          "request": {
-            "method": "PATCH",
-            "header": [],
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "profile_pic",
-                  "type": "file",
-                  "uuid": "be3b3e34-d677-442c-ad65-2bef60a43b49",
-                  "src": "/home/abhimanyu/Downloads/Annapurna_Application_303100229661.png"
-                }
-              ]
-            },
-            "url": {
-              "raw": "http://localhost:{{port}}/api/v1/auth/me/image",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "{{port}}",
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "me",
-                "image"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Delete profile image",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "profile_pic",
-                  "type": "file",
-                  "uuid": "be3b3e34-d677-442c-ad65-2bef60a43b49",
-                  "value": null
-                }
-              ]
-            },
-            "url": {
-              "raw": "http://localhost:{{port}}/api/v1/auth/me/image",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "{{port}}",
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "me",
-                "image"
               ]
             }
           },
@@ -1133,40 +1158,6 @@
                       "type": "file",
                       "uuid": "711203a5-584b-450b-92c8-47110921e2b3",
                       "src": "/home/abhimanyu/Downloads/Annapurna_Application_303100229661.png"
-                    }
-                  ]
-                },
-                "url": {
-                  "raw": "http://localhost:{{port}}/api/v1/customers/6afe8d37d233ecad3528bf5e/image",
-                  "protocol": "http",
-                  "host": [
-                    "localhost"
-                  ],
-                  "port": "{{port}}",
-                  "path": [
-                    "api",
-                    "v1",
-                    "customers",
-                    "6afe8d37d233ecad3528bf5e",
-                    "image"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Delete Customer Profile image",
-              "request": {
-                "method": "DELETE",
-                "header": [],
-                "body": {
-                  "mode": "formdata",
-                  "formdata": [
-                    {
-                      "key": "profile_pic",
-                      "value": "",
-                      "type": "text",
-                      "uuid": "711203a5-584b-450b-92c8-47110921e2b3"
                     }
                   ]
                 },
@@ -2057,6 +2048,150 @@
               "response": []
             }
           ]
+        },
+        {
+          "name": "Reports",
+          "item": [
+            {
+              "name": "Get all reports",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/reports",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "reports"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Get report by ID",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/reports/6b0a3e863fbf0675e963b5fc",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "reports",
+                    "6b0a3e863fbf0675e963b5fc"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Get report by ID Copy",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"under_review\",\n  \"resolutionNote\": \"Checking user's past moderation history.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/reports/6b0a3e863fbf0675e963b5fc/status",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "reports",
+                    "6b0a3e863fbf0675e963b5fc",
+                    "status"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Review Moderation",
+          "item": [
+            {
+              "name": "Delete reviews",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/reviews/6b100bba6de33cc44649fd3c",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "reviews",
+                    "6b100bba6de33cc44649fd3c"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Review is Spoiler",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"isSpoiler\":false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/reviews/6b100bba6de33cc44649fd3c/spoiler",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "reviews",
+                    "6b100bba6de33cc44649fd3c",
+                    "spoiler"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
         }
       ]
     },
@@ -2449,6 +2584,100 @@
                     "v1",
                     "people",
                     "popular"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Users",
+          "item": [
+            {
+              "name": "View user profiles",
+              "protocolProfileBehavior": {
+                "disableBodyPruning": true
+              },
+              "request": {
+                "method": "GET",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"identifier\": \"suresh12\",\n  \"password\": \"Password@123\"\n}"
+                },
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/user/roshan",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "user",
+                    "roshan"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "View user's reviews",
+              "protocolProfileBehavior": {
+                "disableBodyPruning": true
+              },
+              "request": {
+                "method": "GET",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"identifier\": \"suresh12\",\n  \"password\": \"Password@123\"\n}"
+                },
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/user/roshan/reviews",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "user",
+                    "roshan",
+                    "reviews"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "View user's bookmarks",
+              "protocolProfileBehavior": {
+                "disableBodyPruning": true
+              },
+              "request": {
+                "method": "GET",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"identifier\": \"suresh12\",\n  \"password\": \"Password@123\"\n}"
+                },
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/user/roshan/bookmarks",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "user",
+                    "roshan",
+                    "bookmarks"
                   ]
                 }
               },

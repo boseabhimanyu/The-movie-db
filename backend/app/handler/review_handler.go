@@ -245,3 +245,36 @@ func handleReviewError(c *gin.Context, err error) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}
 }
+
+func (h *ReviewHandler) AdminSetReviewSpoiler(c *gin.Context) {
+	userID := c.GetString("userID")
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	isSpoiler := true
+	if c.Request.ContentLength > 0 {
+		var req dto.AdminSetSpoilerRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+			return
+		}
+		if req.IsSpoiler != nil {
+			isSpoiler = *req.IsSpoiler
+		}
+	}
+
+	res, err := h.reviewService.AdminSetReviewSpoiler(
+		c.Request.Context(),
+		c.Param("reviewId"),
+		userID,
+		isSpoiler,
+	)
+	if err != nil {
+		handleReviewError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, res)
+}

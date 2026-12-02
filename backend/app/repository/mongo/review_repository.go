@@ -396,3 +396,29 @@ func (r *reviewRepository) GetUserStats(
 	roundedAvg := float64(int(results[0].AverageRating*10+0.5)) / 10
 	return results[0].TotalRatings, roundedAvg, nil
 }
+
+func (r *reviewRepository) SetSpoiler(
+	ctx context.Context,
+	reviewID string,
+	isSpoiler bool,
+) (*models.Review, error) {
+	rid, err := bson.ObjectIDFromHex(reviewID)
+	if err != nil {
+		return nil, mongo.ErrNoDocuments
+	}
+
+	update := bson.M{
+		"$set": bson.M{
+			"isSpoiler": isSpoiler,
+			"updatedAt": time.Now().UTC(),
+		},
+	}
+
+	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
+	var updated models.Review
+	if err := r.col.FindOneAndUpdate(ctx, bson.M{"_id": rid}, update, opts).Decode(&updated); err != nil {
+		return nil, err
+	}
+
+	return &updated, nil
+}
