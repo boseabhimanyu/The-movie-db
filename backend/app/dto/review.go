@@ -20,9 +20,9 @@ type PatchReviewRequest struct {
 }
 
 type ReviewAuthorResponse struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
-	Avatar   string `json:"avatar"`
+	ID       string             `json:"id"`
+	Username string             `json:"username"`
+	Avatar   *models.UserAvatar `json:"avatar"`
 }
 
 type ReviewMediaSummary struct {

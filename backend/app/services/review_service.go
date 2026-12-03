@@ -433,8 +433,11 @@ func (s *ReviewService) hydrateReviews(
 				Username: "member",
 			}
 			if s.userRepo != nil {
-				if u, err := s.userRepo.FindByID(ctx, authorID); err == nil && u != nil && u.Username != "" {
-					author.Username = u.Username
+				if u, err := s.userRepo.FindByID(ctx, authorID); err == nil && u != nil {
+					if u.Username != "" {
+						author.Username = u.Username
+					}
+					author.Avatar = u.Avatar
 				}
 			}
 			authorCache[authorID] = author
