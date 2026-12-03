@@ -7,6 +7,9 @@ import type {
   ReviewStats,
   ShowDetail,
 } from "../../../components/media/types";
+import { useEffect } from "react";
+import BookmarkButton from "@/app/(website)/components/BookmarkButton";
+import { useBookmarks } from "@/app/context/BookmarksContext";
 
 interface ShowHeroProps {
   show: ShowDetail;
@@ -99,6 +102,15 @@ export default function ShowHero({
   const rawPoster = artwork.poster || artwork.posters?.[0] || "";
   const previewPosterUrl = toPreviewArtworkUrl(rawPoster, "w500");
   const fullPosterUrl = toFullArtworkUrl(rawPoster);
+
+  const { syncSingleStatus } = useBookmarks();
+  const showSlug = show.ids?.slug || String(show.ids?.trakt || "");
+
+  useEffect(() => {
+    if (isAuthenticated && showSlug) {
+      syncSingleStatus("show", showSlug);
+    }
+  }, [isAuthenticated, showSlug, syncSingleStatus]);
 
   const rawAmbient =
     artwork.thumb ||
@@ -419,7 +431,14 @@ export default function ShowHero({
           </div>
 
           {/* Personal Action Slot */}
-          <div>
+          
+          <div className="flex flex-wrap items-center gap-3">
+            <BookmarkButton
+              mediaType="show"
+              mediaId={showSlug}
+              title={show.title}
+              variant="detail"
+            />
             {!authChecked ? (
               <div className="h-10 w-36 animate-pulse rounded-xl bg-white/5" />
             ) : !isAuthenticated ? (
