@@ -23,12 +23,13 @@ export default async function DashboardLayout({
   
   // Define routes that require admin privileges
     const adminOnlyRoutes = [
-    "/dashboard/customers",
-    "/dashboard/reports",
-    "/dashboard/pages",
-    "/dashboard/settings",
-    "/dashboard/menus",
-  ];
+        "/dashboard/customers",
+        "/dashboard/reports",
+        "/dashboard/audit-logs",
+        "/dashboard/pages",
+        "/dashboard/settings",
+        "/dashboard/menus",
+      ];
 
   // If the user is trying to access an admin route but is not an admin, redirect them
   const isAdmin = user.role?.toLowerCase() === "admin";

@@ -15,6 +15,7 @@ import {
   Settings,
   Menu,
   X,
+  ScrollText, 
   type LucideIcon,
 } from "lucide-react";
 
@@ -66,6 +67,12 @@ export default function DashboardNavigation({
       label: "Reports",
       href: "/dashboard/reports",
       icon: Flag,
+      adminOnly: true,
+    },
+    {
+      label: "Audit Logs",
+      href: "/dashboard/audit-logs",
+      icon: ScrollText,
       adminOnly: true,
     },
     {
