@@ -1,8 +1,9 @@
 "use client";
 
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Switch } from "@headlessui/react";
+import { Plus, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import api from "@/lib/api";
 import { useNotification } from "@/components/notifications/notification-provider";
 
@@ -23,6 +24,13 @@ type Settings = {
   menu_max_depth: MenuMaxDepth;
 };
 
+type ModerationWordType = "blocked" | "allowed";
+
+type ModerationWords = {
+  blocked: string[];
+  allowed: string[];
+};
+
 const defaultSettings: Settings = {
   registration_enabled: false,
   two_factor_enabled: false,
@@ -38,6 +46,11 @@ const defaultSettings: Settings = {
   },
 };
 
+const defaultModerationWords: ModerationWords = {
+  blocked: [],
+  allowed: [],
+};
+
 const REVIEW_LIMIT_PRESETS = [0, 1, 2, 3, 5, 10, 20, 50];
 const REPORT_LIMIT_PRESETS = [0, 3, 5, 10, 15, 25, 50];
 
@@ -51,6 +64,23 @@ function getErrorMessage(error: unknown, fallback: string) {
   }
 
   return fallback;
+}
+
+function normalizeModerationResponse(data: unknown): ModerationWords {
+  const raw = (data ?? {}) as Partial<ModerationWords>;
+  return {
+    blocked: Array.isArray(raw.blocked) ? raw.blocked : [],
+    allowed: Array.isArray(raw.allowed) ? raw.allowed : [],
+  };
+}
+
+function parseWordInput(raw: string): string[] {
+  const parts = raw
+    .split(/[,\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  return Array.from(new Set(parts));
 }
 
 function ToggleRow({
@@ -147,37 +177,65 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    async function loadSettings() {
-      try {
-        const response = await api.get<Settings>("/admin/settings");
+  // Word moderation state
+  const [moderationWords, setModerationWords] = useState<ModerationWords>(
+    defaultModerationWords,
+  );
+  const [moderationLoading, setModerationLoading] = useState(true);
+  const [wordInput, setWordInput] = useState("");
+  const [wordType, setWordType] = useState<ModerationWordType>("blocked");
+  const [addingWords, setAddingWords] = useState(false);
+  const [removingWordKey, setRemovingWordKey] = useState<string | null>(null);
 
+  useEffect(() => {
+    async function loadData() {
+      const [settingsRes, moderationRes] = await Promise.allSettled([
+        api.get<Settings>("/admin/settings"),
+        api.get<ModerationWords>("/admin/moderation/words"),
+      ]);
+
+      if (settingsRes.status === "fulfilled") {
+        const data = settingsRes.value.data;
         const loaded: Settings = {
           ...defaultSettings,
-          ...response.data,
+          ...data,
           unverified_max_reviews:
-            typeof response.data?.unverified_max_reviews === "number"
-              ? response.data.unverified_max_reviews
+            typeof data?.unverified_max_reviews === "number"
+              ? data.unverified_max_reviews
               : defaultSettings.unverified_max_reviews,
           daily_report_limit:
-            typeof response.data?.daily_report_limit === "number"
-              ? response.data.daily_report_limit
+            typeof data?.daily_report_limit === "number"
+              ? data.daily_report_limit
               : defaultSettings.daily_report_limit,
         };
-
         setSettings(loaded);
         setOriginalSettings(loaded);
-      } catch (error) {
+      } else {
         showNotification(
-          getErrorMessage(error, "Unable to load settings."),
+          getErrorMessage(settingsRes.reason, "Unable to load settings."),
           "error",
         );
-      } finally {
-        setLoading(false);
       }
+
+      if (moderationRes.status === "fulfilled") {
+        setModerationWords(
+          normalizeModerationResponse(moderationRes.value.data),
+        );
+      } else {
+        showNotification(
+          getErrorMessage(
+            moderationRes.reason,
+            "Unable to load moderation words.",
+          ),
+          "error",
+        );
+      }
+
+      setLoading(false);
+      setModerationLoading(false);
     }
 
-    loadSettings();
+    loadData();
   }, [showNotification]);
 
   function updateSetting<K extends keyof Settings>(
@@ -269,6 +327,71 @@ export default function SettingsPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleAddModerationWords(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const words = parseWordInput(wordInput);
+    if (words.length === 0 || addingWords) return;
+
+    setAddingWords(true);
+    try {
+      const response = await api.post<ModerationWords>(
+        "/admin/moderation/words",
+        {
+          words,
+          type: wordType,
+        },
+      );
+
+      setModerationWords(normalizeModerationResponse(response.data));
+      setWordInput("");
+      showNotification(
+        `Added ${words.length} ${words.length === 1 ? "word" : "words"} to ${wordType} list.`,
+        "success",
+      );
+    } catch (error) {
+      showNotification(
+        getErrorMessage(error, "Unable to add moderation words."),
+        "error",
+      );
+    } finally {
+      setAddingWords(false);
+    }
+  }
+
+  async function handleRemoveModerationWord(
+    word: string,
+    type: ModerationWordType,
+  ) {
+    const key = `${type}:${word}`;
+    if (removingWordKey) return;
+
+    setRemovingWordKey(key);
+    try {
+      const response = await api.delete<ModerationWords>(
+        "/admin/moderation/words",
+        {
+          data: {
+            words: [word],
+            type,
+          },
+        },
+      );
+
+      setModerationWords(normalizeModerationResponse(response.data));
+      showNotification(
+        `Removed "${word}" from ${type} list.`,
+        "success",
+      );
+    } catch (error) {
+      showNotification(
+        getErrorMessage(error, "Unable to remove word."),
+        "error",
+      );
+    } finally {
+      setRemovingWordKey(null);
     }
   }
 
@@ -511,6 +634,162 @@ export default function SettingsPage() {
               />
             </label>
           </div>
+        </section>
+
+        <section className="glass rounded-3xl p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold">Word moderation</h2>
+
+            <p className="mt-1 text-sm text-zinc-600">
+              Manage custom blocked words and allowed exceptions for user
+              reviews and text content. Changes apply immediately.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleAddModerationWords}
+            className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end"
+          >
+            <label className="block flex-1">
+              <span className="text-sm font-medium text-zinc-800">
+                Words or phrases (comma-separated)
+              </span>
+
+              <input
+                type="text"
+                value={wordInput}
+                onChange={(event) => setWordInput(event.target.value)}
+                placeholder="e.g. spoilerspam, fakegiveaway"
+                disabled={addingWords}
+                className="mt-2 h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/60 disabled:opacity-60"
+              />
+            </label>
+
+            <label className="block sm:w-44">
+              <span className="text-sm font-medium text-zinc-800">List</span>
+
+              <select
+                value={wordType}
+                onChange={(event) =>
+                  setWordType(event.target.value as ModerationWordType)
+                }
+                disabled={addingWords}
+                className="mt-2 h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/60 disabled:opacity-60"
+              >
+                <option value="blocked">Blocked</option>
+                <option value="allowed">Allowed</option>
+              </select>
+            </label>
+
+            <button
+              type="submit"
+              disabled={addingWords || parseWordInput(wordInput).length === 0}
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-zinc-900 px-4 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{addingWords ? "Adding..." : "Add words"}</span>
+            </button>
+          </form>
+
+          {moderationLoading ? (
+            <p className="mt-5 text-sm text-zinc-500">
+              Loading moderation words...
+            </p>
+          ) : (
+            <div className="mt-5 grid gap-4 lg:grid-cols-2">
+              {/* Blocked words */}
+              <div className="rounded-2xl border border-red-200/80 bg-red-50/50 p-4 backdrop-blur-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert className="h-4 w-4 text-red-700" />
+                    <h3 className="text-sm font-semibold text-red-900">
+                      Blocked words
+                    </h3>
+                  </div>
+                  <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
+                    {moderationWords.blocked.length}
+                  </span>
+                </div>
+
+                {moderationWords.blocked.length === 0 ? (
+                  <p className="mt-3 text-xs text-red-800/70">
+                    No custom blocked words configured.
+                  </p>
+                ) : (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {moderationWords.blocked.map((word) => {
+                      const isRemoving = removingWordKey === `blocked:${word}`;
+                      return (
+                        <span
+                          key={word}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white/80 px-2.5 py-1 text-xs font-medium text-red-950 shadow-2xs"
+                        >
+                          <span>{word}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRemoveModerationWord(word, "blocked")
+                            }
+                            disabled={Boolean(removingWordKey)}
+                            aria-label={`Remove blocked word ${word}`}
+                            className="rounded-md p-0.5 text-red-600 transition hover:bg-red-100 hover:text-red-900 disabled:opacity-50"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Allowed words */}
+              <div className="rounded-2xl border border-green-200/80 bg-green-50/50 p-4 backdrop-blur-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-green-700" />
+                    <h3 className="text-sm font-semibold text-green-900">
+                      Allowed exceptions
+                    </h3>
+                  </div>
+                  <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">
+                    {moderationWords.allowed.length}
+                  </span>
+                </div>
+
+                {moderationWords.allowed.length === 0 ? (
+                  <p className="mt-3 text-xs text-green-800/70">
+                    No allowed exceptions configured.
+                  </p>
+                ) : (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {moderationWords.allowed.map((word) => {
+                      const isRemoving = removingWordKey === `allowed:${word}`;
+                      return (
+                        <span
+                          key={word}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-green-200 bg-white/80 px-2.5 py-1 text-xs font-medium text-green-950 shadow-2xs"
+                        >
+                          <span>{word}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRemoveModerationWord(word, "allowed")
+                            }
+                            disabled={Boolean(removingWordKey)}
+                            aria-label={`Remove allowed word ${word}`}
+                            className="rounded-md p-0.5 text-green-600 transition hover:bg-green-100 hover:text-green-900 disabled:opacity-50"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="glass rounded-3xl p-5 sm:p-6">
