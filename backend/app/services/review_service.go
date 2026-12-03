@@ -23,6 +23,7 @@ type ReviewService struct {
 	movieService    *MovieService
 	showService     *ShowService
 	settingsService *SettingsService
+	auditService    *AuditService
 }
 
 func NewReviewService(
@@ -33,6 +34,7 @@ func NewReviewService(
 	movieService *MovieService,
 	showService *ShowService,
 	settingsService *SettingsService,
+	auditService *AuditService,
 ) *ReviewService {
 	return &ReviewService{
 		reviewRepo:      reviewRepo,
@@ -42,6 +44,7 @@ func NewReviewService(
 		movieService:    movieService,
 		showService:     showService,
 		settingsService: settingsService,
+		auditService:    auditService,
 	}
 }
 
@@ -84,7 +87,14 @@ func isMediaNotFoundErr(err error) bool {
 	return strings.Contains(msg, "not found") || strings.Contains(msg, "404")
 }
 
-func sanitizeAndValidateReviewText(rawTitle, rawBody string) (string, string, error) {
+func (s *ReviewService) sanitizeAndValidateReviewText(
+	ctx context.Context,
+	actor models.AuditActor,
+	source string,
+	targetID string,
+	rawTitle string,
+	rawBody string,
+) (string, string, error) {
 	// 1. Strip HTML tags and normalize whitespace via bluemonday StrictPolicy
 	title := sanitizer.SanitizeStrict(rawTitle)
 	body := sanitizer.SanitizeStrict(rawBody)
@@ -98,23 +108,44 @@ func sanitizeAndValidateReviewText(rawTitle, rawBody string) (string, string, er
 	}
 
 	// 3. Reject profanity and custom blocked words on both title and body
-	if matched := sanitizer.ExtractProfanity(title); matched != "" {
-		return "", "", fmt.Errorf("%w: review title contains inappropriate language", apperrors.ErrInvalidReviewInput)
-	}
-	if matched := sanitizer.ExtractProfanity(body); matched != "" {
+	matchedTitle := sanitizer.ExtractProfanity(title)
+	matchedBody := sanitizer.ExtractProfanity(body)
+
+	if matchedTitle != "" || matchedBody != "" {
+		if s.auditService != nil {
+			var matched []string
+			if matchedTitle != "" {
+				matched = append(matched, matchedTitle)
+			}
+			if matchedBody != "" {
+				matched = append(matched, matchedBody)
+			}
+			s.auditService.LogModerationWordBlocked(
+				ctx,
+				actor,
+				source,
+				targetID,
+				matched,
+			)
+		}
+
+		if matchedTitle != "" {
+			return "", "", fmt.Errorf("%w: review title contains inappropriate language", apperrors.ErrInvalidReviewInput)
+		}
 		return "", "", fmt.Errorf("%w: review body contains inappropriate language", apperrors.ErrInvalidReviewInput)
 	}
 
 	return title, body, nil
 }
-
 func (s *ReviewService) CreateReview(
 	ctx context.Context,
-	userID string,
+	actor models.AuditActor,
 	mediaType models.MediaType,
 	mediaIDOrSlug string,
 	req dto.CreateReviewRequest,
 ) (*dto.ReviewResponse, error) {
+
+	userID := actor.ID
 	if strings.TrimSpace(userID) == "" {
 		return nil, fmt.Errorf("%w: invalid user id", apperrors.ErrInvalidReviewInput)
 	}
@@ -151,10 +182,14 @@ func (s *ReviewService) CreateReview(
 		}
 	}
 
-	title, body, err := sanitizeAndValidateReviewText(req.Title, req.Body)
-	if err != nil {
-		return nil, err
-	}
+	title, body, err := s.sanitizeAndValidateReviewText(
+		ctx,
+		actor,
+		"review.create",
+		string(mediaType)+":"+strings.TrimSpace(mediaIDOrSlug),
+		req.Title,
+		req.Body,
+	)
 
 	mediaID, err := s.resolveMediaID(ctx, mediaType, mediaIDOrSlug)
 	if err != nil {
@@ -184,11 +219,12 @@ func (s *ReviewService) CreateReview(
 
 func (s *ReviewService) PatchReviewByMedia(
 	ctx context.Context,
-	userID string,
+	actor models.AuditActor,
 	mediaType models.MediaType,
 	mediaIDOrSlug string,
 	req dto.PatchReviewRequest,
 ) (*dto.ReviewResponse, error) {
+	userID := actor.ID
 	if strings.TrimSpace(userID) == "" {
 		return nil, fmt.Errorf("%w: invalid user id", apperrors.ErrInvalidReviewInput)
 	}
@@ -206,15 +242,16 @@ func (s *ReviewService) PatchReviewByMedia(
 		return nil, err
 	}
 
-	return s.applyReviewPatch(ctx, existing, userID, req)
+	return s.applyReviewPatch(ctx, actor, existing, req)
 }
 
 func (s *ReviewService) PatchReviewByID(
 	ctx context.Context,
 	reviewID string,
-	userID string,
+	actor models.AuditActor,
 	req dto.PatchReviewRequest,
 ) (*dto.ReviewResponse, error) {
+	userID := actor.ID
 	if strings.TrimSpace(userID) == "" {
 		return nil, fmt.Errorf("%w: invalid user id", apperrors.ErrInvalidReviewInput)
 	}
@@ -231,13 +268,13 @@ func (s *ReviewService) PatchReviewByID(
 		return nil, apperrors.ErrReviewForbidden
 	}
 
-	return s.applyReviewPatch(ctx, existing, userID, req)
+	return s.applyReviewPatch(ctx, actor, existing, req)
 }
 
 func (s *ReviewService) applyReviewPatch(
 	ctx context.Context,
+	actor models.AuditActor,
 	existing *models.Review,
-	userID string,
 	req dto.PatchReviewRequest,
 ) (*dto.ReviewResponse, error) {
 	if req.Rating == nil && req.Title == nil && req.Body == nil && req.IsSpoiler == nil {
@@ -260,7 +297,14 @@ func (s *ReviewService) applyReviewPatch(
 		nextBody = *req.Body
 	}
 
-	cleanTitle, cleanBody, err := sanitizeAndValidateReviewText(nextTitle, nextBody)
+	cleanTitle, cleanBody, err := s.sanitizeAndValidateReviewText(
+		ctx,
+		actor,
+		"review.update",
+		existing.ID.Hex(),
+		nextTitle,
+		nextBody,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +320,7 @@ func (s *ReviewService) applyReviewPatch(
 		return nil, err
 	}
 
-	return s.hydrateSingleReview(ctx, updated, userID, false), nil
+	return s.hydrateSingleReview(ctx, updated, actor.ID, false), nil
 }
 
 func (s *ReviewService) GetMediaReviews(
@@ -383,7 +427,7 @@ func (s *ReviewService) ToggleHelpful(
 func (s *ReviewService) DeleteReview(
 	ctx context.Context,
 	reviewID string,
-	requesterID string,
+	actor models.AuditActor,
 	isAdmin bool,
 ) error {
 	existing, err := s.reviewRepo.FindByID(ctx, reviewID)
@@ -394,11 +438,40 @@ func (s *ReviewService) DeleteReview(
 		return err
 	}
 
-	if !isAdmin && existing.UserID.Hex() != requesterID {
+	if !isAdmin && existing.UserID.Hex() != actor.ID {
 		return apperrors.ErrReviewForbidden
 	}
 
-	return s.reviewRepo.DeleteByID(ctx, reviewID)
+	if err := s.reviewRepo.DeleteByID(ctx, reviewID); err != nil {
+		return err
+	}
+
+	if s.auditService != nil && isAdmin {
+		actor.Type = models.AuditActorAdmin
+
+		label := strings.TrimSpace(existing.Title)
+		if label == "" {
+			label = string(existing.MediaType) + ":" + existing.MediaID.Hex()
+		}
+
+		s.auditService.LogReviewDeleted(
+			ctx,
+			actor,
+			existing.ID.Hex(),
+			label,
+			map[string]any{
+				"reviewAuthorId": existing.UserID.Hex(),
+				"mediaType":      existing.MediaType,
+				"mediaId":        existing.MediaID.Hex(),
+				"rating":         existing.Rating,
+				"title":          existing.Title,
+				"body":           existing.Body,
+				"isSpoiler":      existing.IsSpoiler,
+			},
+		)
+	}
+
+	return nil
 }
 
 func (s *ReviewService) hydrateSingleReview(

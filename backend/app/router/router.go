@@ -206,6 +206,7 @@ func NewRouter(
 		movieService,
 		showService,
 		settingsService,
+		auditService,
 	)
 
 	bookmarkService := services.NewBookmarkService(

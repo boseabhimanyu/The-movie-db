@@ -30,8 +30,8 @@ func (h *ReviewHandler) CreateShowReview(c *gin.Context) {
 }
 
 func (h *ReviewHandler) createMediaReview(c *gin.Context, mediaType models.MediaType) {
-	userID := c.GetString("userID")
-	if userID == "" {
+	actor := buildAuditActor(c)
+	if actor.ID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
@@ -42,7 +42,7 @@ func (h *ReviewHandler) createMediaReview(c *gin.Context, mediaType models.Media
 		return
 	}
 
-	res, err := h.reviewService.CreateReview(c.Request.Context(), userID, mediaType, c.Param("id"), req)
+	res, err := h.reviewService.CreateReview(c.Request.Context(), actor, mediaType, c.Param("id"), req)
 	if err != nil {
 		handleReviewError(c, err)
 		return
@@ -60,8 +60,8 @@ func (h *ReviewHandler) PatchShowReview(c *gin.Context) {
 }
 
 func (h *ReviewHandler) patchMediaReview(c *gin.Context, mediaType models.MediaType) {
-	userID := c.GetString("userID")
-	if userID == "" {
+	actor := buildAuditActor(c)
+	if actor.ID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
@@ -72,7 +72,7 @@ func (h *ReviewHandler) patchMediaReview(c *gin.Context, mediaType models.MediaT
 		return
 	}
 
-	res, err := h.reviewService.PatchReviewByMedia(c.Request.Context(), userID, mediaType, c.Param("id"), req)
+	res, err := h.reviewService.PatchReviewByMedia(c.Request.Context(), actor, mediaType, c.Param("id"), req)
 	if err != nil {
 		handleReviewError(c, err)
 		return
@@ -82,8 +82,8 @@ func (h *ReviewHandler) patchMediaReview(c *gin.Context, mediaType models.MediaT
 }
 
 func (h *ReviewHandler) PatchReviewByID(c *gin.Context) {
-	userID := c.GetString("userID")
-	if userID == "" {
+	actor := buildAuditActor(c)
+	if actor.ID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
@@ -94,7 +94,7 @@ func (h *ReviewHandler) PatchReviewByID(c *gin.Context) {
 		return
 	}
 
-	res, err := h.reviewService.PatchReviewByID(c.Request.Context(), c.Param("reviewId"), userID, req)
+	res, err := h.reviewService.PatchReviewByID(c.Request.Context(), c.Param("reviewId"), actor, req)
 	if err != nil {
 		handleReviewError(c, err)
 		return
@@ -211,14 +211,14 @@ func (h *ReviewHandler) ToggleHelpful(c *gin.Context) {
 }
 
 func (h *ReviewHandler) DeleteReview(c *gin.Context) {
-	userID := c.GetString("userID")
-	if userID == "" {
+	actor := buildAuditActor(c)
+	if actor.ID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
 
-	isAdmin := c.GetString("role") == "admin"
-	if err := h.reviewService.DeleteReview(c.Request.Context(), c.Param("reviewId"), userID, isAdmin); err != nil {
+	isAdmin := c.GetString("role") == string(models.RoleAdmin)
+	if err := h.reviewService.DeleteReview(c.Request.Context(), c.Param("reviewId"), actor, isAdmin); err != nil {
 		handleReviewError(c, err)
 		return
 	}
