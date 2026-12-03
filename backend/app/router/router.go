@@ -252,6 +252,12 @@ func NewRouter(
 	modWordService := services.NewModerationWordService(modWordRepo)
 	modWordHandler := handler.NewModerationWordHandler(modWordService)
 	reportHandler := handler.NewReportHandler(reportService)
+	auditHandler := handler.NewAuditHandler(
+		auditService,
+		cfg.AuditLogsEnabled,
+		cfg.AuditLogsRetentionDays,
+	)
+
 	startupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -526,6 +532,9 @@ func NewRouter(
 	//Admin review moderation
 	admin.PATCH("/reviews/:reviewId/spoiler", reviewHandler.AdminSetReviewSpoiler)
 	admin.DELETE("/reviews/:reviewId", reviewHandler.DeleteReview)
+
+	// Admin audit logs (read-only)
+	admin.GET("/audit-logs", auditHandler.ListAuditLogs)
 
 	// Public menus
 	// api.GET("/menus/:location", menuHandler.GetPublicByLocation)
