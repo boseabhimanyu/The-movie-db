@@ -17,6 +17,7 @@ import (
 type BookmarkListOptions struct {
 	UserID    string
 	MediaType *models.BookmarkMediaType
+	Status    *models.BookmarkStatus
 	Page      int
 	Limit     int
 }
@@ -53,6 +54,13 @@ func (s *BookmarkService) Add(
 		return nil, apperrors.ErrInvalidMediaType
 	}
 
+	status := req.Status
+	if status == "" {
+		status = models.BookmarkStatusWillWatch
+	} else if !isValidBookmarkStatus(status) {
+		return nil, apperrors.ErrInvalidBookmarkStatus
+	}
+
 	canonicalID, err := s.resolveCanonicalMediaID(ctx, req.MediaType, req.MediaID)
 	if err != nil {
 		return nil, err
@@ -62,6 +70,7 @@ func (s *BookmarkService) Add(
 		UserID:    userObjID,
 		MediaType: req.MediaType,
 		MediaID:   canonicalID,
+		Status:    status,
 	}
 
 	saved, err := s.bookmarkRepository.Upsert(ctx, bookmark)
@@ -70,6 +79,48 @@ func (s *BookmarkService) Add(
 	}
 
 	item := dto.ToBookmarkItem(saved)
+	return &item, nil
+}
+
+func (s *BookmarkService) UpdateStatus(
+	ctx context.Context,
+	userID string,
+	mediaType models.BookmarkMediaType,
+	mediaID string,
+	status models.BookmarkStatus,
+) (*dto.BookmarkItem, error) {
+	if !isValidBookmarkMediaType(mediaType) {
+		return nil, apperrors.ErrInvalidMediaType
+	}
+
+	if !isValidBookmarkStatus(status) {
+		return nil, apperrors.ErrInvalidBookmarkStatus
+	}
+
+	canonicalID, err := s.resolveCanonicalMediaID(ctx, mediaType, mediaID)
+	if err != nil {
+		if errors.Is(err, apperrors.ErrMediaNotFound) {
+			return nil, apperrors.ErrBookmarkNotFound
+		}
+		return nil, err
+	}
+
+	updated, err := s.bookmarkRepository.UpdateStatus(
+		ctx,
+		strings.TrimSpace(userID),
+		mediaType,
+		canonicalID,
+		status,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if updated == nil {
+		return nil, apperrors.ErrBookmarkNotFound
+	}
+
+	item := dto.ToBookmarkItem(updated)
 	return &item, nil
 }
 
@@ -103,22 +154,22 @@ func (s *BookmarkService) Remove(
 	return nil
 }
 
-func (s *BookmarkService) IsBookmarked(
+func (s *BookmarkService) GetStatus(
 	ctx context.Context,
 	userID string,
 	mediaType models.BookmarkMediaType,
 	mediaID string,
-) (bool, error) {
+) (*models.BookmarkStatus, error) {
 	if !isValidBookmarkMediaType(mediaType) {
-		return false, apperrors.ErrInvalidMediaType
+		return nil, apperrors.ErrInvalidMediaType
 	}
 
 	canonicalID, err := s.resolveCanonicalMediaID(ctx, mediaType, mediaID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 
-	return s.bookmarkRepository.IsBookmarked(ctx, strings.TrimSpace(userID), mediaType, canonicalID)
+	return s.bookmarkRepository.GetStatus(ctx, strings.TrimSpace(userID), mediaType, canonicalID)
 }
 
 func (s *BookmarkService) List(
@@ -145,11 +196,16 @@ func (s *BookmarkService) List(
 		return nil, 0, 0, 0, apperrors.ErrInvalidMediaType
 	}
 
+	if opts.Status != nil && !isValidBookmarkStatus(*opts.Status) {
+		return nil, 0, 0, 0, apperrors.ErrInvalidBookmarkStatus
+	}
+
 	bookmarks, total, err := s.bookmarkRepository.List(
 		ctx,
 		repository.BookmarkListFilter{
 			UserID:    strings.TrimSpace(opts.UserID),
 			MediaType: opts.MediaType,
+			Status:    opts.Status,
 			Skip:      int64(page-1) * int64(limit),
 			Limit:     int64(limit),
 		},
@@ -247,6 +303,12 @@ func (s *BookmarkService) List(
 
 func isValidBookmarkMediaType(t models.BookmarkMediaType) bool {
 	return t == models.BookmarkMediaTypeMovie || t == models.BookmarkMediaTypeShow
+}
+
+func isValidBookmarkStatus(s models.BookmarkStatus) bool {
+	return s == models.BookmarkStatusWillWatch ||
+		s == models.BookmarkStatusWatching ||
+		s == models.BookmarkStatusWatched
 }
 
 func (s *BookmarkService) resolveCanonicalMediaID(

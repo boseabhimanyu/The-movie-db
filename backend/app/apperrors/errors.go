@@ -86,6 +86,7 @@ var (
 	ErrInvalidMediaType       = errors.New("invalid media type")
 	ErrInvalidBookmarkPayload = errors.New("invalid bookmark payload")
 	ErrBookmarkNotFound       = errors.New("bookmark not found")
+	ErrInvalidBookmarkStatus  = errors.New("invalid bookmark status")
 
 	// Reports
 	ErrInvalidReportInput      = errors.New("invalid report input")

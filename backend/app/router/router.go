@@ -418,6 +418,7 @@ func NewRouter(
 			bookmarks.GET("", bookmarkHandler.List)
 			bookmarks.POST("", bookmarkHandler.Add)
 			bookmarks.GET("/:mediaType/:mediaId/status", bookmarkHandler.CheckStatus)
+			bookmarks.PATCH("/:mediaType/:mediaId", bookmarkHandler.UpdateStatus)
 			bookmarks.DELETE("/:mediaType/:mediaId", bookmarkHandler.Remove)
 		}
 

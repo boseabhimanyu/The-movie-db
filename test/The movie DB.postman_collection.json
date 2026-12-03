@@ -358,6 +358,39 @@
               "response": []
             },
             {
+              "name": "Update bookmarks",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\":\"watched\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/auth/bookmarks/movie/the-odyssey-2026",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "bookmarks",
+                    "movie",
+                    "the-odyssey-2026"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
               "name": "Delete from bookmarks",
               "request": {
                 "method": "DELETE",
@@ -2186,6 +2219,40 @@
                     "reviews",
                     "6b100bba6de33cc44649fd3c",
                     "spoiler"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Audit-logs",
+          "item": [
+            {
+              "name": "Get Audit logs",
+              "protocolProfileBehavior": {
+                "disableBodyPruning": true
+              },
+              "request": {
+                "method": "GET",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"words\": [\"giveaway\",\"shit\"], \"type\": \"blocked\"}"
+                },
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/audit-logs",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "audit-logs"
                   ]
                 }
               },

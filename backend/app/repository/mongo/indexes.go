@@ -425,6 +425,15 @@ func EnsureBookmarkIndexes(
 			Options: options.Index().
 				SetName("bookmark_user_created_at"),
 		},
+		{
+			Keys: bson.D{
+				{Key: "user_id", Value: 1},
+				{Key: "status", Value: 1},
+				{Key: "updated_at", Value: -1},
+			},
+			Options: options.Index().
+				SetName("bookmark_user_status_updated_at"),
+		},
 	}
 
 	_, err := collection.Indexes().CreateMany(ctx, indexes)
