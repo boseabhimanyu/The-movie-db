@@ -527,3 +527,118 @@ func EnsureReportIndexes(
 
 	return err
 }
+
+// Audit log indexes
+
+func EnsureAuditLogIndexes(
+	ctx context.Context,
+	db *mongodriver.Database,
+	retentionDays int,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	if retentionDays <= 0 {
+		retentionDays = 60
+	}
+
+	expireAfterSeconds := int32(retentionDays * 24 * 60 * 60)
+	collection := db.Collection("audit_logs")
+
+	if err := ensureAuditLogTTLIndex(ctx, db, collection, expireAfterSeconds); err != nil {
+		return err
+	}
+
+	indexes := []mongodriver.IndexModel{
+		{
+			Keys: bson.D{
+				{Key: "action", Value: 1},
+				{Key: "created_at", Value: -1},
+			},
+			Options: options.Index().
+				SetName("audit_log_action_created_at"),
+		},
+		{
+			Keys: bson.D{
+				{Key: "actor.id", Value: 1},
+				{Key: "created_at", Value: -1},
+			},
+			Options: options.Index().
+				SetName("audit_log_actor_created_at"),
+		},
+		{
+			Keys: bson.D{
+				{Key: "target.id", Value: 1},
+				{Key: "created_at", Value: -1},
+			},
+			Options: options.Index().
+				SetName("audit_log_target_created_at"),
+		},
+		{
+			Keys: bson.D{
+				{Key: "action", Value: 1},
+				{Key: "dedup_key", Value: 1},
+				{Key: "last_attempt_at", Value: -1},
+			},
+			Options: options.Index().
+				SetName("audit_log_moderation_dedup").
+				SetPartialFilterExpression(bson.M{
+					"dedup_key": bson.M{"$exists": true, "$gt": ""},
+				}),
+		},
+	}
+
+	_, err := collection.Indexes().CreateMany(ctx, indexes)
+	return err
+}
+
+func ensureAuditLogTTLIndex(
+	ctx context.Context,
+	db *mongodriver.Database,
+	collection *mongodriver.Collection,
+	expireAfterSeconds int32,
+) error {
+	const ttlIndexName = "audit_log_created_at_ttl"
+
+	cursor, err := collection.Indexes().List(ctx)
+	if err != nil {
+		return err
+	}
+	defer cursor.Close(ctx)
+
+	var existing []struct {
+		Name               string `bson:"name"`
+		ExpireAfterSeconds *int32 `bson:"expireAfterSeconds"`
+	}
+	if err := cursor.All(ctx, &existing); err != nil {
+		return err
+	}
+
+	for _, idx := range existing {
+		if idx.Name != ttlIndexName {
+			continue
+		}
+		if idx.ExpireAfterSeconds != nil && *idx.ExpireAfterSeconds == expireAfterSeconds {
+			return nil
+		}
+		// Retention days changed in .env -> update TTL in place via collMod
+		modCmd := bson.D{
+			{Key: "collMod", Value: collection.Name()},
+			{Key: "index", Value: bson.D{
+				{Key: "name", Value: ttlIndexName},
+				{Key: "expireAfterSeconds", Value: expireAfterSeconds},
+			}},
+		}
+		return db.RunCommand(ctx, modCmd).Err()
+	}
+
+	_, err = collection.Indexes().CreateOne(ctx, mongodriver.IndexModel{
+		Keys: bson.D{
+			{Key: "created_at", Value: 1},
+		},
+		Options: options.Index().
+			SetName(ttlIndexName).
+			SetExpireAfterSeconds(expireAfterSeconds),
+	})
+	return err
+}

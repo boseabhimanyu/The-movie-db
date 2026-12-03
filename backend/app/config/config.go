@@ -61,6 +61,10 @@ type Config struct {
 	EmailVerificationResendMinSec int
 	PasswordResetExpiryMinutes    int
 	PasswordResetResendMinSec     int
+
+	// Audit Logs
+	AuditLogsEnabled       bool
+	AuditLogsRetentionDays int
 }
 
 func Load() (Config, error) {
@@ -402,6 +406,30 @@ func Load() (Config, error) {
 		}
 	}
 
+	auditLogsEnabled := true
+	if val := strings.TrimSpace(os.Getenv("AUDIT_LOGS_ENABLED")); val != "" {
+		parsed, err := strconv.ParseBool(val)
+		if err != nil {
+			return Config{}, fmt.Errorf(
+				"invalid AUDIT_LOGS_ENABLED: %w",
+				err,
+			)
+		}
+		auditLogsEnabled = parsed
+	}
+
+	auditLogsRetentionDays := 60
+	if val := strings.TrimSpace(os.Getenv("AUDIT_LOGS_RETENTION_DAYS")); val != "" {
+		parsed, err := strconv.Atoi(val)
+		if err != nil {
+			return Config{}, fmt.Errorf(
+				"invalid AUDIT_LOGS_RETENTION_DAYS: %w",
+				err,
+			)
+		}
+		auditLogsRetentionDays = parsed
+	}
+
 	config := Config{
 		MongoUri:                         mongoURI,
 		MongoDB:                          mongoDB,
@@ -438,6 +466,8 @@ func Load() (Config, error) {
 		EmailVerificationResendMinSec:    emailVerificationResendMinSec,
 		PasswordResetExpiryMinutes:       passwordResetExpiryMinutes,
 		PasswordResetResendMinSec:        passwordResetResendMinSec,
+		AuditLogsEnabled:                 auditLogsEnabled,
+		AuditLogsRetentionDays:           auditLogsRetentionDays,
 	}
 
 	if err := config.Validate(); err != nil {
@@ -558,6 +588,10 @@ func (c Config) Validate() error {
 
 	if c.PersonCacheTTLHours <= 0 {
 		return errors.New("PERSON_CACHE_TTL_HOURS must be greater than zero")
+	}
+
+	if c.AuditLogsRetentionDays <= 0 {
+		return errors.New("AUDIT_LOGS_RETENTION_DAYS must be greater than zero")
 	}
 
 	return nil

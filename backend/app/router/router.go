@@ -80,7 +80,8 @@ func NewRouter(
 	// ------------------------------------------------------------------
 
 	userRepository := mongorepo.NewUserRepository(database)
-
+	auditRepository := mongorepo.NewAuditRepository(database)
+	auditService := services.NewAuditService(auditRepository, cfg.AuditLogsEnabled)
 	settingsRepository := mongorepo.NewApplicationSettingsRepository(database)
 	settingsService := services.NewSettingsService(settingsRepository, cfg)
 	totpService := services.NewTOTPService(cfg.TOTPIssuer)
@@ -221,7 +222,7 @@ func NewRouter(
 	// Services / handlers
 	// ------------------------------------------------------------------
 
-	userService := services.NewUserService(userRepository, reviewRepository, bookmarkRepository, movieRepository, showRepository, reviewService, totpService, cfg)
+	userService := services.NewUserService(userRepository, reviewRepository, bookmarkRepository, movieRepository, showRepository, reviewService, totpService, auditService, cfg)
 	userHandler := handler.NewUserHandler(userService)
 	modWordRepo := mongorepo.NewModerationWordRepository(database)
 	pageRepository := mongorepo.NewPageRepository(database)

@@ -186,6 +186,7 @@ func (h *UserHandler) UpdateCustomer(c *gin.Context) {
 
 	user, err := h.userService.UpdateCustomer(
 		c.Request.Context(),
+		buildAuditActor(c),
 		customerID,
 		&req,
 	)
@@ -301,7 +302,6 @@ func (h *UserHandler) GetCustomerByID(c *gin.Context) {
 }
 
 func (h *UserHandler) UpdateUserStatus(c *gin.Context) {
-	adminID := c.GetString("userID")
 	targetUserID := strings.TrimSpace(c.Param("id"))
 
 	if targetUserID == "" {
@@ -329,7 +329,7 @@ func (h *UserHandler) UpdateUserStatus(c *gin.Context) {
 
 	err := h.userService.UserStatus(
 		c.Request.Context(),
-		adminID,
+		buildAuditActor(c),
 		targetUserID,
 		*req.Status,
 	)
@@ -358,6 +358,7 @@ func (h *UserHandler) UpdateUserStatus(c *gin.Context) {
 		"status":  *req.Status,
 	})
 }
+
 func (h *UserHandler) ChangeUserPassword(c *gin.Context) {
 	userID := strings.TrimSpace(c.Param("id"))
 	if userID == "" {
@@ -378,6 +379,7 @@ func (h *UserHandler) ChangeUserPassword(c *gin.Context) {
 
 	if err := h.userService.ChangeUserPassword(
 		c.Request.Context(),
+		buildAuditActor(c),
 		userID,
 		&req,
 	); err != nil {

@@ -26,6 +26,7 @@ type UserService struct {
 	showRepo       repository.ShowRepository
 	reviewService  *ReviewService
 	totpService    *TOTPService
+	auditService   *AuditService
 	config         config.Config
 }
 
@@ -37,6 +38,7 @@ func NewUserService(
 	showRepo repository.ShowRepository,
 	reviewService *ReviewService,
 	totpService *TOTPService,
+	auditService *AuditService,
 	cfg config.Config,
 ) *UserService {
 	return &UserService{
@@ -47,6 +49,7 @@ func NewUserService(
 		showRepo:       showRepo,
 		reviewService:  reviewService,
 		totpService:    totpService,
+		auditService:   auditService,
 		config:         cfg,
 	}
 }
@@ -286,19 +289,41 @@ func (s *UserService) UpdateProfile(
 // Status of user account
 func (s *UserService) UserStatus(
 	ctx context.Context,
-	adminID string,
+	actor models.AuditActor,
 	userID string,
 	status bool,
 ) error {
-	if adminID == userID {
+	if actor.ID == userID {
 		return apperrors.ErrCannotChangeOwnStatus
 	}
 
-	return s.userRepository.UserStatus(
-		ctx,
-		userID,
-		status,
-	)
+	targetUser, err := s.userRepository.FindByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	beforeStatus := targetUser.Status
+
+	if err := s.userRepository.UserStatus(ctx, userID, status); err != nil {
+		return err
+	}
+
+	if s.auditService != nil && beforeStatus != status {
+		changes := map[string]models.AuditFieldChange{
+			"status": {Old: beforeStatus, New: status},
+		}
+		s.auditService.LogAdminUserAction(
+			ctx,
+			models.AuditActionAdminUserStatusChanged,
+			actor,
+			targetUser.ID.Hex(),
+			targetUser.Username,
+			changes,
+			nil,
+		)
+	}
+
+	return nil
 }
 
 func (s *UserService) CreateCustomer(
@@ -405,6 +430,7 @@ func (s *UserService) CreateCustomer(
 // of a customer user.
 func (s *UserService) ChangeUserPassword(
 	ctx context.Context,
+	actor models.AuditActor,
 	userID string,
 	req *dto.ChangeUserPasswordRequest,
 ) error {
@@ -427,7 +453,6 @@ func (s *UserService) ChangeUserPassword(
 		return err
 	}
 
-	// Administrators can only reset customer passwords.
 	if user.Role != models.RoleCustomer {
 		return apperrors.ErrInvalidUserRole
 	}
@@ -440,15 +465,31 @@ func (s *UserService) ChangeUserPassword(
 		return err
 	}
 
-	return s.userRepository.UpdatePassword(
+	if err := s.userRepository.UpdatePassword(
 		ctx,
 		userID,
 		string(passwordHash),
-	)
-}
+	); err != nil {
+		return err
+	}
 
+	if s.auditService != nil {
+		s.auditService.LogAdminUserAction(
+			ctx,
+			models.AuditActionAdminUserPasswordReset,
+			actor,
+			user.ID.Hex(),
+			user.Username,
+			nil,
+			nil,
+		)
+	}
+
+	return nil
+}
 func (s *UserService) UpdateCustomer(
 	ctx context.Context,
+	actor models.AuditActor,
 	customerID string,
 	req *dto.UpdateUserProfileRequest,
 ) (*models.User, error) {
@@ -464,7 +505,35 @@ func (s *UserService) UpdateCustomer(
 		return nil, apperrors.ErrInvalidUserRole
 	}
 
-	return s.UpdateProfile(ctx, customerID, req)
+	before := *customer
+
+	updated, err := s.UpdateProfile(ctx, customerID, req)
+	if err != nil {
+		return nil, err
+	}
+
+	if s.auditService != nil {
+		changes := make(map[string]models.AuditFieldChange)
+		DiffField(changes, "firstName", before.FirstName, updated.FirstName)
+		DiffField(changes, "lastName", before.LastName, updated.LastName)
+		DiffField(changes, "username", before.Username, updated.Username)
+		DiffField(changes, "email", before.Email, updated.Email)
+		DiffField(changes, "bio", before.Bio, updated.Bio)
+		DiffField(changes, "country", before.Country, updated.Country)
+		DiffField(changes, "phone", before.Phone, updated.Phone)
+		DiffField(changes, "dateOfBirth", before.DateOfBirth, updated.DateOfBirth)
+		DiffField(changes, "gender", before.Gender, updated.Gender)
+
+		s.auditService.LogAdminUserUpdated(
+			ctx,
+			actor,
+			updated.ID.Hex(),
+			updated.Username,
+			changes,
+		)
+	}
+
+	return updated, nil
 }
 
 func (s *UserService) ListCustomers(
@@ -869,6 +938,7 @@ func (s *UserService) RegenerateBackupCodes(
 
 func (s *UserService) ResetTwoFactor(
 	ctx context.Context,
+	actor models.AuditActor,
 	userID string,
 ) error {
 	userID = strings.TrimSpace(userID)
@@ -886,12 +956,33 @@ func (s *UserService) ResetTwoFactor(
 		return apperrors.ErrTwoFactorResetNotAllowed
 	}
 
+	wasEnabled := user.TwoFactorEnabled
+
 	user.TwoFactorEnabled = false
 	user.TwoFactorSecret = ""
 	user.TwoFactorPendingSecret = ""
 	user.BackupCodeHashes = nil
 
-	return s.userRepository.Update(ctx, user)
+	if err := s.userRepository.Update(ctx, user); err != nil {
+		return err
+	}
+
+	if s.auditService != nil && wasEnabled {
+		changes := map[string]models.AuditFieldChange{
+			"twoFactorEnabled": {Old: true, New: false},
+		}
+		s.auditService.LogAdminUserAction(
+			ctx,
+			models.AuditActionAdminUser2FAReset,
+			actor,
+			user.ID.Hex(),
+			user.Username,
+			changes,
+			nil,
+		)
+	}
+
+	return nil
 }
 
 func (s *UserService) getTOTPEncryptionService() (

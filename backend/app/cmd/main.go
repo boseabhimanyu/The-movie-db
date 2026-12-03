@@ -95,6 +95,11 @@ func main() {
 		return
 	}
 
+	if err := mongorepo.EnsureAuditLogIndexes(indexCtx, db, cfg.AuditLogsRetentionDays); err != nil {
+		log.Printf("Failed to create audit log indexes: %v", err)
+		return
+	}
+
 	refreshTokenRepository := mongorepo.NewRefreshTokenRepository(db)
 
 	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())

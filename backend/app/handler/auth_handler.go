@@ -643,6 +643,7 @@ func (h *AuthHandler) AdminResetTwoFactor(c *gin.Context) {
 
 	err := h.userService.ResetTwoFactor(
 		c.Request.Context(),
+		buildAuditActor(c),
 		userID,
 	)
 	if err != nil {
