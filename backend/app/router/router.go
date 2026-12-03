@@ -81,7 +81,7 @@ func NewRouter(
 
 	userRepository := mongorepo.NewUserRepository(database)
 	auditRepository := mongorepo.NewAuditRepository(database)
-	auditService := services.NewAuditService(auditRepository, cfg.AuditLogsEnabled)
+
 	settingsRepository := mongorepo.NewApplicationSettingsRepository(database)
 	settingsService := services.NewSettingsService(settingsRepository, cfg)
 	totpService := services.NewTOTPService(cfg.TOTPIssuer)
@@ -196,6 +196,14 @@ func NewRouter(
 		traktClient,
 		fanartClient,
 		cfg,
+	)
+
+	auditService := services.NewAuditService(
+		auditRepository,
+		userRepository,
+		movieRepository,
+		showRepository,
+		cfg.AuditLogsEnabled,
 	)
 
 	reviewService := services.NewReviewService(

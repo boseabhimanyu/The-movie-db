@@ -29,15 +29,24 @@ type AuditListOptions struct {
 
 type AuditService struct {
 	auditRepository repository.AuditRepository
+	userRepository  repository.UserRepository
+	movieRepository repository.MovieRepository
+	showRepository  repository.ShowRepository
 	enabled         bool
 }
 
 func NewAuditService(
 	auditRepository repository.AuditRepository,
+	userRepository repository.UserRepository,
+	movieRepository repository.MovieRepository,
+	showRepository repository.ShowRepository,
 	enabled bool,
 ) *AuditService {
 	return &AuditService{
 		auditRepository: auditRepository,
+		userRepository:  userRepository,
+		movieRepository: movieRepository,
+		showRepository:  showRepository,
 		enabled:         enabled,
 	}
 }
@@ -217,6 +226,8 @@ func (s *AuditService) List(
 		totalPages = int((total + int64(limit) - 1) / int64(limit))
 	}
 
+	s.hydrateAuditLogs(ctx, logs)
+
 	return logs, total, page, totalPages, nil
 }
 
@@ -262,4 +273,126 @@ func buildModerationDedupKey(actorID, ip, source, targetID string, sortedWords [
 	}, "|")
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
+}
+
+type resolvedMedia struct {
+	title     string
+	slug      string
+	mediaType string // "movie" | "show"
+}
+
+func (s *AuditService) hydrateAuditLogs(ctx context.Context, logs []*models.AuditLog) {
+	if len(logs) == 0 {
+		return
+	}
+
+	userCache := make(map[string]string)
+	mediaCache := make(map[string]*resolvedMedia)
+
+	resolveUsername := func(userID string) string {
+		if userID == "" {
+			return ""
+		}
+		if cached, ok := userCache[userID]; ok {
+			return cached
+		}
+		if s.userRepository == nil {
+			return ""
+		}
+		u, err := s.userRepository.FindByID(ctx, userID)
+		if err != nil || u == nil || u.Username == "" {
+			userCache[userID] = ""
+			return ""
+		}
+		userCache[userID] = u.Username
+		return u.Username
+	}
+
+	resolveMedia := func(mediaTypeHint, mediaID string) *resolvedMedia {
+		if mediaID == "" {
+			return nil
+		}
+		cacheKey := mediaTypeHint + ":" + mediaID
+		if cached, ok := mediaCache[cacheKey]; ok {
+			return cached
+		}
+
+		// Try movie first if hinted or unknown
+		if (mediaTypeHint == "" || mediaTypeHint == "movie") && s.movieRepository != nil {
+			if m, err := s.movieRepository.FindByIDOrSlug(ctx, mediaID); err == nil && m != nil && m.Title != "" {
+				res := &resolvedMedia{title: m.Title, slug: m.IDs.Slug, mediaType: "movie"}
+				mediaCache[cacheKey] = res
+				return res
+			}
+		}
+
+		// Try show if hinted or fallback
+		if (mediaTypeHint == "" || mediaTypeHint == "show" || mediaTypeHint == "tv") && s.showRepository != nil {
+			if sh, err := s.showRepository.FindByIDOrSlug(ctx, mediaID); err == nil && sh != nil && sh.Title != "" {
+				res := &resolvedMedia{title: sh.Title, slug: sh.IDs.Slug, mediaType: "show"}
+				mediaCache[cacheKey] = res
+				return res
+			}
+		}
+
+		mediaCache[cacheKey] = nil
+		return nil
+	}
+
+	for _, entry := range logs {
+		if entry == nil {
+			continue
+		}
+		if entry.Metadata == nil {
+			entry.Metadata = make(map[string]interface{})
+		}
+
+		// 1. Hydrate Actor Username
+		if entry.Actor.ID != "" && (entry.Actor.Username == "" || entry.Actor.Username == "unknown") {
+			if uname := resolveUsername(entry.Actor.ID); uname != "" {
+				entry.Actor.Username = uname
+			}
+		}
+
+		// 2. Hydrate Target User Label (@username)
+		if entry.Target.Type == "user" && entry.Target.ID != "" {
+			if uname := resolveUsername(entry.Target.ID); uname != "" {
+				entry.Target.Label = "@" + uname
+				entry.Metadata["targetUsername"] = uname
+			}
+		}
+
+		// 3. Hydrate Review Author Username (for review.deleted)
+		if authorID, ok := entry.Metadata["reviewAuthorId"].(string); ok && authorID != "" {
+			if uname := resolveUsername(authorID); uname != "" {
+				entry.Metadata["reviewAuthorUsername"] = uname
+			}
+		}
+
+		// 4. Hydrate Movie / Show Title & Slug
+		mediaTypeHint, _ := entry.Metadata["mediaType"].(string)
+		mediaID, _ := entry.Metadata["mediaId"].(string)
+
+		// Moderation hits store target.id as "movie:<bsonId>" or "show:<bsonId>"
+		if mediaID == "" && strings.Contains(entry.Target.ID, ":") {
+			parts := strings.SplitN(entry.Target.ID, ":", 2)
+			if len(parts) == 2 && (parts[0] == "movie" || parts[0] == "show" || parts[0] == "tv") {
+				mediaTypeHint = parts[0]
+				mediaID = parts[1]
+			}
+		}
+
+		if mediaID != "" {
+			if resolved := resolveMedia(mediaTypeHint, mediaID); resolved != nil {
+				entry.Metadata["mediaTitle"] = resolved.title
+				entry.Metadata["mediaSlug"] = resolved.slug
+				entry.Metadata["mediaType"] = resolved.mediaType
+
+				// Replace raw BSON target labels with human-readable title
+				if entry.Target.Label == "" || entry.Target.Label == entry.Target.ID || strings.Contains(entry.Target.Label, mediaID) {
+					entry.Target.Label = resolved.title
+				}
+			}
+		}
+	}
 }

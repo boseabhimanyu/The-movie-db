@@ -68,37 +68,31 @@ type AuditConfigMeta = {
 
 const ACTION_META: Record<
   AuditAction,
-  { label: string; badge: string; category: string }
+  { label: string; badge: string }
 > = {
   "admin.user.updated": {
     label: "User Profile Updated",
     badge: "bg-indigo-50 text-indigo-700 border-indigo-200",
-    category: "Admin",
   },
   "admin.user.status_changed": {
     label: "Account Status Changed",
     badge: "bg-amber-50 text-amber-700 border-amber-200",
-    category: "Admin",
   },
   "admin.user.password_reset": {
     label: "Password Reset",
     badge: "bg-purple-50 text-purple-700 border-purple-200",
-    category: "Admin",
   },
   "admin.user.2fa_reset": {
     label: "2FA Reset",
     badge: "bg-sky-50 text-sky-700 border-sky-200",
-    category: "Admin",
   },
   "review.deleted": {
     label: "Review Deleted",
     badge: "bg-rose-50 text-rose-700 border-rose-200",
-    category: "Moderation",
   },
   "moderation.word_blocked": {
     label: "Blocked Word Triggered",
     badge: "bg-orange-50 text-orange-700 border-orange-200",
-    category: "Word Filter",
   },
 };
 
@@ -111,6 +105,14 @@ const ACTION_OPTIONS: { value: "" | AuditAction; label: string }[] = [
   { value: "review.deleted", label: "Review Deleted" },
   { value: "moderation.word_blocked", label: "Word Blocked" },
 ];
+
+const BSON_HEX_REGEX = /^[a-f0-9]{24}$/i;
+
+function isRawId(val?: string): boolean {
+  if (!val) return true;
+  const cleaned = val.replace(/^(movie|show|tv|review|user):/i, "");
+  return BSON_HEX_REGEX.test(cleaned);
+}
 
 function formatDate(dateStr?: string) {
   if (!dateStr) return "—";
@@ -129,6 +131,71 @@ function formatValue(val: unknown): string {
   if (Array.isArray(val)) return val.join(", ") || "—";
   if (typeof val === "object") return JSON.stringify(val);
   return String(val);
+}
+
+function resolveTargetDisplay(log: AuditLogItem): {
+  badge: string;
+  text: string;
+  href: string | null;
+} {
+  const meta = log.metadata || {};
+  const targetUsername =
+    typeof meta.targetUsername === "string" && meta.targetUsername
+      ? meta.targetUsername
+      : log.target.type === "user" && log.target.label?.startsWith("@")
+      ? log.target.label.slice(1)
+      : "";
+
+  if (log.target.type === "user" || targetUsername) {
+    const cleanName =
+      targetUsername ||
+      (!isRawId(log.target.label) ? log.target.label!.replace(/^@/, "") : "User");
+    return {
+      badge: "User",
+      text: `@${cleanName}`,
+      href: targetUsername
+        ? `/users/${encodeURIComponent(targetUsername)}`
+        : log.target.id
+        ? `/dashboard/customers/${encodeURIComponent(log.target.id)}`
+        : null,
+    };
+  }
+
+  const mediaTitle =
+    typeof meta.mediaTitle === "string" && meta.mediaTitle ? meta.mediaTitle : "";
+  const mediaSlug =
+    typeof meta.mediaSlug === "string" && meta.mediaSlug ? meta.mediaSlug : "";
+  const mediaId =
+    typeof meta.mediaId === "string" && meta.mediaId ? meta.mediaId : "";
+  const mediaType = String(meta.mediaType || "").toLowerCase();
+  const isShow =
+    mediaType === "show" ||
+    mediaType === "tv" ||
+    log.target.id.startsWith("show:");
+  const routeSegment = isShow ? "shows" : "movies";
+  const linkTarget = mediaSlug || mediaId;
+
+  if (mediaTitle) {
+    return {
+      badge: isShow ? "Show" : "Movie",
+      text: mediaTitle,
+      href: linkTarget ? `/${routeSegment}/${encodeURIComponent(linkTarget)}` : null,
+    };
+  }
+
+  if (log.target.label && !isRawId(log.target.label)) {
+    return {
+      badge: log.target.type === "review" ? "Review" : isShow ? "Show" : "Movie",
+      text: log.target.label,
+      href: linkTarget ? `/${routeSegment}/${encodeURIComponent(linkTarget)}` : null,
+    };
+  }
+
+  return {
+    badge: log.target.type === "review" ? "Review" : isShow ? "Show" : "Media",
+    text: log.target.type === "review" ? "Deleted Review" : "Media Title",
+    href: linkTarget ? `/${routeSegment}/${encodeURIComponent(linkTarget)}` : null,
+  };
 }
 
 export default function AuditLogsManager() {
@@ -256,7 +323,7 @@ export default function AuditLogsManager() {
                   Audit Logging Active
                 </span>
                 <span className="text-slate-500">
-                  • Tamper-proof read-only mode (env-managed)
+                  • Tamper-proof read-only mode
                 </span>
               </>
             ) : (
@@ -280,7 +347,6 @@ export default function AuditLogsManager() {
 
       {/* Filter Bar */}
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        {/* Action Pills */}
         <div className="flex flex-wrap items-center gap-2">
           {ACTION_OPTIONS.map((opt) => (
             <button
@@ -301,7 +367,6 @@ export default function AuditLogsManager() {
           ))}
         </div>
 
-        {/* Advanced ID & Date Filters */}
         <form
           onSubmit={handleApplyFilters}
           className="grid gap-2.5 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-5"
@@ -381,9 +446,9 @@ export default function AuditLogsManager() {
                 <th className="px-4 py-3">Event</th>
                 <th className="px-4 py-3">Actor</th>
                 <th className="px-4 py-3">Target</th>
-                <th className="px-4 py-3">Summary</th>
+                <th className="px-4 py-3">Details</th>
                 <th className="px-4 py-3">Timestamp</th>
-                <th className="px-4 py-3 text-right">Details</th>
+                <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
 
@@ -411,8 +476,13 @@ export default function AuditLogsManager() {
                   const meta = ACTION_META[log.action] ?? {
                     label: log.action,
                     badge: "bg-slate-100 text-slate-700 border-slate-200",
-                    category: "Event",
                   };
+
+                  const hasActorUsername =
+                    Boolean(log.actor.username) &&
+                    log.actor.username !== "unknown";
+
+                  const targetInfo = resolveTargetDisplay(log);
 
                   const matchedWords = Array.isArray(log.metadata?.matchedWords)
                     ? (log.metadata?.matchedWords as string[])
@@ -421,6 +491,11 @@ export default function AuditLogsManager() {
                   const changedFields = log.changes
                     ? Object.keys(log.changes)
                     : [];
+
+                  const reviewAuthorUsername =
+                    typeof log.metadata?.reviewAuthorUsername === "string"
+                      ? log.metadata.reviewAuthorUsername
+                      : "";
 
                   return (
                     <tr key={log.id} className="hover:bg-slate-50/70">
@@ -442,45 +517,60 @@ export default function AuditLogsManager() {
                         </div>
                       </td>
 
+                      {/* Actor (@username) */}
                       <td className="whitespace-nowrap px-4 py-3 text-xs">
                         <div className="flex items-center gap-1.5">
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
                             {log.actor.type}
                           </span>
-                          <span className="font-medium text-slate-900">
-                            @{log.actor.username || log.actor.id.slice(-6)}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-3 text-xs">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
-                            {log.target.type}
-                          </span>
-                          {log.target.type === "user" && log.target.id ? (
+                          {hasActorUsername ? (
                             <Link
-                              href={`/dashboard/customers/${encodeURIComponent(log.target.id)}`}
-                              className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"
+                              href={`/users/${encodeURIComponent(log.actor.username)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
                             >
-                              <span>
-                                {log.target.label || log.target.id.slice(-6)}
-                              </span>
+                              @{log.actor.username}
                               <ExternalLink size={11} />
                             </Link>
                           ) : (
-                            <span className="max-w-[180px] truncate font-medium text-slate-800">
-                              {log.target.label || log.target.id}
+                            <span className="font-medium text-slate-500">
+                              Deleted User
                             </span>
                           )}
                         </div>
                       </td>
 
+                      {/* Target (@username or Movie/Show Title) */}
+                      <td className="whitespace-nowrap px-4 py-3 text-xs">
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
+                            {targetInfo.badge}
+                          </span>
+                          {targetInfo.href ? (
+                            <Link
+                              href={targetInfo.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex max-w-[210px] items-center gap-1 truncate font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
+                            >
+                              <span className="truncate">{targetInfo.text}</span>
+                              <ExternalLink size={11} className="shrink-0" />
+                            </Link>
+                          ) : (
+                            <span className="max-w-[210px] truncate font-medium text-slate-800">
+                              {targetInfo.text}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Context Summary */}
                       <td className="px-4 py-3 text-xs text-slate-600">
                         {log.action === "moderation.word_blocked" &&
                         matchedWords.length > 0 ? (
                           <div className="flex flex-wrap items-center gap-1">
-                            <span className="text-slate-500">Matched:</span>
+                            <span className="text-slate-500">Blocked:</span>
                             {matchedWords.slice(0, 3).map((w) => (
                               <span
                                 key={w}
@@ -504,10 +594,10 @@ export default function AuditLogsManager() {
                           </span>
                         ) : log.action === "review.deleted" ? (
                           <span className="text-slate-600">
-                            Rating {String(log.metadata?.rating ?? "—")}/10
-                            {log.metadata?.mediaType
-                              ? ` • ${String(log.metadata.mediaType)}`
+                            {reviewAuthorUsername
+                              ? `By @${reviewAuthorUsername} • `
                               : ""}
+                            Rating {String(log.metadata?.rating ?? "—")}/10
                           </span>
                         ) : (
                           <span className="text-slate-400">
@@ -573,257 +663,296 @@ export default function AuditLogsManager() {
       </div>
 
       {/* Inspection Modal */}
-      {selectedLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                      (ACTION_META[selectedLog.action] ?? {
-                        badge: "bg-slate-100 text-slate-700 border-slate-200",
-                      }).badge
-                    }`}
-                  >
-                    {(ACTION_META[selectedLog.action] ?? {
-                      label: selectedLog.action,
-                    }).label}
-                  </span>
+      {selectedLog && (() => {
+        const hasActorUsername =
+          Boolean(selectedLog.actor.username) &&
+          selectedLog.actor.username !== "unknown";
+        const targetInfo = resolveTargetDisplay(selectedLog);
+        const reviewAuthorUsername =
+          typeof selectedLog.metadata?.reviewAuthorUsername === "string"
+            ? selectedLog.metadata.reviewAuthorUsername
+            : "";
 
-                  {selectedLog.hitCount > 1 && (
-                    <span className="rounded-md bg-orange-100 px-2 py-0.5 font-mono text-xs font-semibold text-orange-800">
-                      {selectedLog.hitCount} attempts
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+            <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+              <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                        (ACTION_META[selectedLog.action] ?? {
+                          badge: "bg-slate-100 text-slate-700 border-slate-200",
+                        }).badge
+                      }`}
+                    >
+                      {(ACTION_META[selectedLog.action] ?? {
+                        label: selectedLog.action,
+                      }).label}
                     </span>
+
+                    {selectedLog.hitCount > 1 && (
+                      <span className="rounded-md bg-orange-100 px-2 py-0.5 font-mono text-xs font-semibold text-orange-800">
+                        {selectedLog.hitCount} attempts
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Logged {formatDate(selectedLog.createdAt)}
+                    {selectedLog.lastAttemptAt &&
+                      selectedLog.lastAttemptAt !== selectedLog.createdAt &&
+                      ` • Last attempt ${formatDate(selectedLog.lastAttemptAt)}`}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedLog(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Actor & Target Cards */}
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Actor ({selectedLog.actor.type})
+                  </p>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    {hasActorUsername ? (
+                      <Link
+                        href={`/users/${encodeURIComponent(selectedLog.actor.username)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-indigo-600 hover:underline"
+                      >
+                        <span className="truncate">
+                          @{selectedLog.actor.username}
+                        </span>
+                        <ExternalLink size={13} className="shrink-0" />
+                      </Link>
+                    ) : (
+                      <span className="truncate text-sm font-semibold text-slate-700">
+                        Deleted User
+                      </span>
+                    )}
+
+                    {hasActorUsername && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyText(
+                            "actorUsername",
+                            selectedLog.actor.username
+                          )
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900"
+                      >
+                        {copiedKey === "actorUsername" ? (
+                          <>
+                            <Check size={12} className="text-emerald-600" />
+                            <span className="text-emerald-600">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={12} />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                  {selectedLog.actor.ip && (
+                    <p className="mt-1.5 font-mono text-[11px] text-slate-500">
+                      IP: {selectedLog.actor.ip}
+                    </p>
                   )}
                 </div>
 
-                <p className="mt-1.5 text-xs text-slate-500">
-                  Logged {formatDate(selectedLog.createdAt)}
-                  {selectedLog.lastAttemptAt &&
-                    selectedLog.lastAttemptAt !== selectedLog.createdAt &&
-                    ` • Last attempt ${formatDate(selectedLog.lastAttemptAt)}`}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSelectedLog(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Actor & Target Cards */}
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Actor ({selectedLog.actor.type})
-                </p>
-                <div className="mt-1 flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-semibold text-slate-900">
-                    @{selectedLog.actor.username || "unknown"}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleCopyText("actorId", selectedLog.actor.id)
-                    }
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900"
-                  >
-                    {copiedKey === "actorId" ? (
-                      <>
-                        <Check size={12} className="text-emerald-600" />
-                        <span className="text-emerald-600">Copied ID</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={12} />
-                        <span>Copy ID</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-                <p className="mt-1 font-mono text-[11px] text-slate-500">
-                  ID: {selectedLog.actor.id}
-                </p>
-                {selectedLog.actor.ip && (
-                  <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                    IP: {selectedLog.actor.ip}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Target ({targetInfo.badge})
                   </p>
-                )}
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Target ({selectedLog.target.type})
-                </p>
-                <div className="mt-1 flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-semibold text-slate-900">
-                    {selectedLog.target.label || selectedLog.target.id}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleCopyText("targetId", selectedLog.target.id)
-                    }
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900"
-                  >
-                    {copiedKey === "targetId" ? (
-                      <>
-                        <Check size={12} className="text-emerald-600" />
-                        <span className="text-emerald-600">Copied ID</span>
-                      </>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    {targetInfo.href ? (
+                      <Link
+                        href={targetInfo.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-indigo-600 hover:underline"
+                      >
+                        <span className="truncate">{targetInfo.text}</span>
+                        <ExternalLink size={13} className="shrink-0" />
+                      </Link>
                     ) : (
-                      <>
-                        <Copy size={12} />
-                        <span>Copy ID</span>
-                      </>
+                      <span className="truncate text-sm font-semibold text-slate-900">
+                        {targetInfo.text}
+                      </span>
                     )}
-                  </button>
-                </div>
-                <p className="mt-1 font-mono text-[11px] text-slate-500">
-                  ID: {selectedLog.target.id}
-                </p>
-              </div>
-            </div>
 
-            {/* User-Agent */}
-            {selectedLog.actor.userAgent && (
-              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  User Agent
-                </p>
-                <p className="mt-0.5 break-all font-mono text-[11px] text-slate-600">
-                  {selectedLog.actor.userAgent}
-                </p>
-              </div>
-            )}
-
-            {/* Field Changes Diff Table (Admin User Mutations) */}
-            {selectedLog.changes &&
-              Object.keys(selectedLog.changes).length > 0 && (
-                <div className="mt-4">
-                  <p className="text-xs font-semibold text-slate-700">
-                    Field Changes
-                  </p>
-                  <div className="mt-1.5 overflow-hidden rounded-xl border border-slate-200">
-                    <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                      <thead className="bg-slate-50 font-semibold text-slate-600">
-                        <tr>
-                          <th className="px-3 py-2">Field</th>
-                          <th className="px-3 py-2">Previous</th>
-                          <th className="px-3 py-2">New</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {Object.entries(selectedLog.changes).map(
-                          ([field, diff]) => (
-                            <tr key={field}>
-                              <td className="px-3 py-2 font-mono font-medium text-slate-800">
-                                {field}
-                              </td>
-                              <td className="px-3 py-2 text-rose-700 line-through">
-                                {formatValue(diff.old)}
-                              </td>
-                              <td className="px-3 py-2 font-medium text-emerald-700">
-                                {formatValue(diff.new)}
-                              </td>
-                            </tr>
-                          )
-                        )}
-                      </tbody>
-                    </table>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyText("targetText", targetInfo.text)
+                      }
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900"
+                    >
+                      {copiedKey === "targetText" ? (
+                        <>
+                          <Check size={12} className="text-emerald-600" />
+                          <span className="text-emerald-600">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={12} />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
-              )}
+              </div>
 
-            {/* Metadata / Deleted Review Snapshot / Matched Words */}
-            {selectedLog.metadata &&
-              Object.keys(selectedLog.metadata).length > 0 && (
-                <div className="mt-4">
-                  <p className="text-xs font-semibold text-slate-700">
-                    Event Metadata
+              {/* User-Agent */}
+              {selectedLog.actor.userAgent && (
+                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    User Agent
                   </p>
-
-                  {selectedLog.action === "review.deleted" ? (
-                    <div className="mt-1.5 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-900">
-                          {String(
-                            selectedLog.metadata.title || "Untitled Review"
-                          )}
-                        </span>
-                        <span className="rounded bg-white px-2 py-0.5 font-medium text-slate-700 shadow-2xs">
-                          Rating: {String(selectedLog.metadata.rating ?? "—")}/10
-                        </span>
-                      </div>
-                      <p className="whitespace-pre-wrap text-slate-600">
-                        {String(
-                          selectedLog.metadata.body || "(Rating only — no text)"
-                        )}
-                      </p>
-                      <div className="flex flex-wrap gap-3 border-t border-slate-200 pt-2 font-mono text-[11px] text-slate-500">
-                        <span>
-                          Author ID:{" "}
-                          {String(selectedLog.metadata.reviewAuthorId ?? "—")}
-                        </span>
-                        <span>
-                          Media: {String(selectedLog.metadata.mediaType ?? "—")}{" "}
-                          ({String(selectedLog.metadata.mediaId ?? "—")})
-                        </span>
-                      </div>
-                    </div>
-                  ) : selectedLog.action === "moderation.word_blocked" ? (
-                    <div className="mt-1.5 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
-                      <div>
-                        <span className="font-semibold text-slate-700">
-                          Source:{" "}
-                        </span>
-                        <span className="rounded bg-white px-2 py-0.5 font-mono text-slate-800 ring-1 ring-slate-200">
-                          {String(selectedLog.metadata.source ?? "—")}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-semibold text-slate-700">
-                          Blocked Words:
-                        </span>
-                        {Array.isArray(selectedLog.metadata.matchedWords) &&
-                          (selectedLog.metadata.matchedWords as string[]).map(
-                            (word) => (
-                              <span
-                                key={word}
-                                className="rounded bg-rose-100 px-2 py-0.5 font-mono font-medium text-rose-800"
-                              >
-                                {word}
-                              </span>
-                            )
-                          )}
-                      </div>
-                    </div>
-                  ) : (
-                    <pre className="mt-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] text-slate-700">
-                      {JSON.stringify(selectedLog.metadata, null, 2)}
-                    </pre>
-                  )}
+                  <p className="mt-0.5 break-all font-mono text-[11px] text-slate-600">
+                    {selectedLog.actor.userAgent}
+                  </p>
                 </div>
               )}
 
-            <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                onClick={() => setSelectedLog(null)}
-                className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-700"
-              >
-                Close
-              </button>
+              {/* Field Changes Diff Table */}
+              {selectedLog.changes &&
+                Object.keys(selectedLog.changes).length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-xs font-semibold text-slate-700">
+                      Field Changes
+                    </p>
+                    <div className="mt-1.5 overflow-hidden rounded-xl border border-slate-200">
+                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead className="bg-slate-50 font-semibold text-slate-600">
+                          <tr>
+                            <th className="px-3 py-2">Field</th>
+                            <th className="px-3 py-2">Previous</th>
+                            <th className="px-3 py-2">New</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {Object.entries(selectedLog.changes).map(
+                            ([field, diff]) => (
+                              <tr key={field}>
+                                <td className="px-3 py-2 font-mono font-medium text-slate-800">
+                                  {field}
+                                </td>
+                                <td className="px-3 py-2 text-rose-700 line-through">
+                                  {formatValue(diff.old)}
+                                </td>
+                                <td className="px-3 py-2 font-medium text-emerald-700">
+                                  {formatValue(diff.new)}
+                                </td>
+                              </tr>
+                            )
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+              {/* Event Metadata */}
+              {selectedLog.metadata &&
+                Object.keys(selectedLog.metadata).length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-xs font-semibold text-slate-700">
+                      Event Details
+                    </p>
+
+                    {selectedLog.action === "review.deleted" ? (
+                      <div className="mt-1.5 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-slate-900">
+                            {String(
+                              selectedLog.metadata.title || "Untitled Review"
+                            )}
+                          </span>
+                          <span className="rounded bg-white px-2 py-0.5 font-medium text-slate-700 shadow-2xs">
+                            Rating: {String(selectedLog.metadata.rating ?? "—")}/10
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-wrap text-slate-600">
+                          {String(
+                            selectedLog.metadata.body || "(Rating only — no text)"
+                          )}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-2 text-[11px] text-slate-500">
+                          <span>
+                            Review Author:{" "}
+                            {reviewAuthorUsername ? (
+                              <Link
+                                href={`/users/${encodeURIComponent(reviewAuthorUsername)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-indigo-600 hover:underline"
+                              >
+                                @{reviewAuthorUsername}
+                              </Link>
+                            ) : (
+                              "Deleted User"
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    ) : selectedLog.action === "moderation.word_blocked" ? (
+                      <div className="mt-1.5 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                        <div>
+                          <span className="font-semibold text-slate-700">
+                            Source:{" "}
+                          </span>
+                          <span className="rounded bg-white px-2 py-0.5 font-mono text-slate-800 ring-1 ring-slate-200">
+                            {String(selectedLog.metadata.source ?? "—")}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-700">
+                            Blocked Words:
+                          </span>
+                          {Array.isArray(selectedLog.metadata.matchedWords) &&
+                            (selectedLog.metadata.matchedWords as string[]).map(
+                              (word) => (
+                                <span
+                                  key={word}
+                                  className="rounded bg-rose-100 px-2 py-0.5 font-mono font-medium text-rose-800"
+                                >
+                                  {word}
+                                </span>
+                              )
+                            )}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+
+              <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLog(null)}
+                  className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-700"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
