@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Flag } from "lucide-react";
+import UserAvatar from "@/components/UserAvatar";
 import ReportModal from "../reports/report-modal";
 import { AdminReviewActions } from "../admin/AdminReviewActions";
 import type { PaginationMeta, ReviewItem } from "./types";
@@ -32,13 +33,6 @@ function formatDate(dateStr: string): string {
     day: "numeric",
     year: "numeric",
   });
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 export default function CommunityReviews({
@@ -129,9 +123,14 @@ export default function CommunityReviews({
                   <div className="flex items-center gap-3">
                     <Link
                       href={profileHref}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-zinc-800 text-xs font-bold text-amber-300 transition hover:border-amber-400/40"
+                      className="shrink-0 rounded-full transition hover:ring-2 hover:ring-amber-400/50"
                     >
-                      {getInitials(review.user.username)}
+                      <UserAvatar
+                        avatar={review.user.avatar}
+                        username={review.user.username}
+                        size="sm"
+                        className="h-9 w-9 border-white/10"
+                      />
                     </Link>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">

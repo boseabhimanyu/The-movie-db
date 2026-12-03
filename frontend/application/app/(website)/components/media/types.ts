@@ -1,3 +1,5 @@
+import type { UserAvatar } from "@/lib/types";
+
 export interface MediaIds {
   trakt: number;
   slug: string;
@@ -125,6 +127,7 @@ export interface ReviewUser {
   id: string;
   name: string;
   username: string;
+  avatar?: UserAvatar | null;
 }
 
 export interface ReviewItem {
