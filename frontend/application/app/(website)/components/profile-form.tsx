@@ -429,7 +429,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                   </span>
                   <span className="text-zinc-500">→</span>
                 </Link>
-                <Link
+                {/* <Link
                   href="/watched"
                   className="flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.04] hover:text-white"
                 >
@@ -438,7 +438,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                     Watched History
                   </span>
                   <span className="text-zinc-500">→</span>
-                </Link>
+                </Link> */}
               </div>
             </div>
           </aside>

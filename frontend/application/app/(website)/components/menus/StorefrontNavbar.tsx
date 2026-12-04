@@ -331,14 +331,14 @@ export default function StorefrontNavbar({
                       Saved Bookmarks
                     </Link>
 
-                    <Link
+                    {/* <Link
                       href="/watched"
                       onClick={() => setAccountMenuOpen(false)}
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-zinc-200 transition hover:bg-white/[0.07] hover:text-white"
                     >
                       <Eye className="h-4 w-4 text-amber-400" />
                       Watched History
-                    </Link>
+                    </Link> */}
                   </div>
 
                   <div className="border-t border-white/10 pt-1">

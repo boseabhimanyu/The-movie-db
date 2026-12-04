@@ -279,7 +279,7 @@ export default function HeroSection({
               className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/15 bg-zinc-900/80 px-5 text-sm font-medium text-white backdrop-blur-md transition hover:border-white/30 hover:bg-zinc-800/90"
             >
               <Bookmark className="h-4 w-4 text-amber-400" />
-              My Watchlist
+              My Bookmarks
             </Link>
           </div>
         </div>
