@@ -651,3 +651,34 @@ func ensureAuditLogTTLIndex(
 	})
 	return err
 }
+
+// Streaming availability indexes
+
+// Streaming availability indexes
+
+func EnsureStreamingIndexes(
+	ctx context.Context,
+	db *mongodriver.Database,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	collection := db.Collection("streaming_availability")
+
+	indexes := []mongodriver.IndexModel{
+		{
+			Keys: bson.D{
+				{Key: "media_type", Value: 1},
+				{Key: "tmdb_id", Value: 1},
+				{Key: "country", Value: 1},
+			},
+			Options: options.Index().
+				SetUnique(true).
+				SetName("unique_streaming_media_tmdb_country"),
+		},
+	}
+
+	_, err := collection.Indexes().CreateMany(ctx, indexes)
+
+	return err
+}

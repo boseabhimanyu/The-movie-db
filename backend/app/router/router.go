@@ -4,6 +4,7 @@ import (
 	"movie-app/auth"
 	"movie-app/config"
 	"movie-app/integrations/fanart"
+	"movie-app/integrations/streaming"
 	"movie-app/integrations/trakt"
 	"movie-app/middleware"
 	"movie-app/sanitizer"
@@ -92,6 +93,9 @@ func NewRouter(
 	passwordResetRepo := mongorepo.NewPasswordResetRepository(database)
 	reportRepository := mongorepo.NewReportRepository(database)
 	emailService := services.NewEmailService(cfg)
+	streamingClient := streaming.NewClient(cfg.StreamingAPIKey, cfg.StreamingAPIHost)
+	streamingRepository := mongorepo.NewStreamingRepository(database)
+
 	emailVerificationService := services.NewEmailVerificationService(
 		userRepository,
 		emailVerificationRepository,
@@ -222,6 +226,14 @@ func NewRouter(
 		movieRepository,
 		showRepository,
 	)
+	streamingService := services.NewStreamingService(
+		streamingRepository,
+		streamingClient,
+		movieService,
+		showService,
+		cfg,
+	)
+	streamingHandler := handler.NewStreamingHandler(streamingService, cfg.StreamingDefaultCountry)
 	bookmarkHandler := handler.NewBookmarkHandler(bookmarkService)
 	movieHandler := handler.NewMovieHandler(movieService)
 	showHandler := handler.NewShowHandler(showService)
@@ -569,6 +581,7 @@ func NewRouter(
 	movies.GET("/popular", movieHandler.GetPopular)
 	movies.GET("/search", movieHandler.Search)
 	movies.GET("/:id", movieHandler.GetDetails)
+	movies.GET("/:id/streaming", streamingHandler.GetMovieStreaming)
 
 	// Shows
 	shows := api.Group("/shows")
@@ -576,6 +589,7 @@ func NewRouter(
 	shows.GET("/popular", showHandler.GetPopular)
 	shows.GET("/search", showHandler.Search)
 	shows.GET("/:id", showHandler.GetDetails)
+	shows.GET("/:id/streaming", streamingHandler.GetShowStreaming)
 
 	// Admin media search & sync
 	admin.GET("/movies/search", movieHandler.AdminSearch)

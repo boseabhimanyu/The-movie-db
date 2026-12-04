@@ -6,7 +6,8 @@ import type { MovieDetail, ReviewItem, ReviewStats } from "../../../components/m
 import { useEffect } from "react";
 import BookmarkButton from "@/app/(website)/components/BookmarkButton";
 import { useBookmarks } from "@/app/context/BookmarksContext";
-
+import { useState } from "react";
+import PosterLightbox from "../../../components/media/PosterLightbox";
 interface MovieHeroProps {
   movie: MovieDetail;
   stats: ReviewStats;
@@ -61,6 +62,14 @@ function getPersonHref(person: { slug?: string; traktId?: number }): string | nu
   return id ? `/people/${encodeURIComponent(id)}` : null;
 }
 
+function getCohesivePosters(artwork?: { poster?: string; posters?: string[] }): string[] {
+  const all = Array.from(
+    new Set([artwork?.poster, ...(artwork?.posters ?? [])].filter((u): u is string => Boolean(u)))
+  );
+  const fanartOnly = all.filter((u) => u.includes("fanart.tv"));
+  return fanartOnly.length > 0 ? fanartOnly : all;
+}
+
 export default function MovieHero({
   movie,
   stats,
@@ -96,6 +105,8 @@ export default function MovieHero({
     "";
   const ambientUrl = toPreviewArtworkUrl(rawAmbient, "w300");
 
+  const [lightboxOpen, setLightboxOpen] = useState(false); 
+  const galleryPosters = getCohesivePosters(artwork);
   return (
     <section className="relative overflow-hidden border-b border-white/10">
       {/* Lightweight Blurred Ambient Background */}
@@ -123,11 +134,11 @@ export default function MovieHero({
             {previewPosterUrl ? (
               <button
                 type="button"
-                onClick={() => onOpenFullPoster(fullPosterUrl)}
+                onClick={() => setLightboxOpen(true)}
                 aria-label={`View full resolution poster for ${movie.title}`}
-                className="group relative flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-zinc-900/90 p-5 shadow-2xl shadow-black/70 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                className="group relative flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-zinc-900/90 p-2.5 shadow-2xl shadow-black/70 focus:outline-none focus:ring-2 focus:ring-amber-400"
               >
-                <div className="relative w-full max-w-[196px] overflow-hidden rounded-xl border border-white/15 bg-zinc-950 shadow-lg shadow-black/80">
+                <div className="relative w-full overflow-hidden rounded-xl border border-white/15 bg-zinc-950 shadow-lg shadow-black/80">
                   <img
                     src={previewPosterUrl}
                     alt={`${movie.title} poster`}
@@ -136,8 +147,10 @@ export default function MovieHero({
                     className="block h-auto w-full object-contain transition duration-300 group-hover:scale-[1.03]"
                   />
                 </div>
-                <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-lg border border-white/15 bg-zinc-950/85 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 opacity-0 backdrop-blur-md transition group-hover:opacity-100">
-                  ⤢ Full Poster
+                <span className="pointer-events-none absolute right-4 bottom-4 rounded-lg border border-white/15 bg-zinc-950/85 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 opacity-0 backdrop-blur-md transition group-hover:opacity-100">
+                  {galleryPosters.length > 1
+                    ? `⤢ Posters (${galleryPosters.length})`
+                    : "⤢ Full Poster"}
                 </span>
               </button>
             ) : (
@@ -429,6 +442,12 @@ export default function MovieHero({
           </div>
         </div>
       </div>
+      <PosterLightbox
+        isOpen={lightboxOpen}
+        title={movie.title}
+        posters={galleryPosters}
+        onClose={() => setLightboxOpen(false)}
+      />
     </section>
   );
 }

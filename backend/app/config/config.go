@@ -65,6 +65,15 @@ type Config struct {
 	// Audit Logs
 	AuditLogsEnabled       bool
 	AuditLogsRetentionDays int
+
+	// Sreatming paltforms
+	StreamingAPIKey          string
+	StreamingAPIHost         string
+	StreamingCacheTTLHours   int
+	StreamingMonthlyQuotaCap int
+	StreamingDefaultCountry  string
+	AffiliateAmazonTag       string
+	AffiliateCuelinksPubID   string
 }
 
 func Load() (Config, error) {
@@ -430,6 +439,45 @@ func Load() (Config, error) {
 		auditLogsRetentionDays = parsed
 	}
 
+	streamingAPIKey := strings.TrimSpace(os.Getenv("STREAMING_API_KEY"))
+
+	streamingAPIHost := strings.TrimSpace(os.Getenv("STREAMING_API_HOST"))
+	if streamingAPIHost == "" {
+		streamingAPIHost = "streaming-availability.p.rapidapi.com"
+	}
+
+	streamingCacheTTLHours := 336 // 14 days
+	if val := strings.TrimSpace(os.Getenv("STREAMING_CACHE_TTL_HOURS")); val != "" {
+		parsed, err := strconv.Atoi(val)
+		if err != nil {
+			return Config{}, fmt.Errorf(
+				"invalid STREAMING_CACHE_TTL_HOURS: %w",
+				err,
+			)
+		}
+		streamingCacheTTLHours = parsed
+	}
+
+	streamingMonthlyQuotaCap := 950
+	if val := strings.TrimSpace(os.Getenv("STREAMING_MONTHLY_QUOTA_CAP")); val != "" {
+		parsed, err := strconv.Atoi(val)
+		if err != nil {
+			return Config{}, fmt.Errorf(
+				"invalid STREAMING_MONTHLY_QUOTA_CAP: %w",
+				err,
+			)
+		}
+		streamingMonthlyQuotaCap = parsed
+	}
+
+	streamingDefaultCountry := strings.ToUpper(strings.TrimSpace(os.Getenv("STREAMING_DEFAULT_COUNTRY")))
+	if streamingDefaultCountry == "" {
+		streamingDefaultCountry = "IN"
+	}
+
+	affiliateAmazonTag := strings.TrimSpace(os.Getenv("AFFILIATE_AMAZON_TAG"))
+	affiliateCuelinksPubID := strings.TrimSpace(os.Getenv("AFFILIATE_CUELINKS_PUB_ID"))
+
 	config := Config{
 		MongoUri:                         mongoURI,
 		MongoDB:                          mongoDB,
@@ -468,6 +516,13 @@ func Load() (Config, error) {
 		PasswordResetResendMinSec:        passwordResetResendMinSec,
 		AuditLogsEnabled:                 auditLogsEnabled,
 		AuditLogsRetentionDays:           auditLogsRetentionDays,
+		StreamingAPIKey:                  streamingAPIKey,
+		StreamingAPIHost:                 streamingAPIHost,
+		StreamingCacheTTLHours:           streamingCacheTTLHours,
+		StreamingMonthlyQuotaCap:         streamingMonthlyQuotaCap,
+		StreamingDefaultCountry:          streamingDefaultCountry,
+		AffiliateAmazonTag:               affiliateAmazonTag,
+		AffiliateCuelinksPubID:           affiliateCuelinksPubID,
 	}
 
 	if err := config.Validate(); err != nil {
@@ -592,6 +647,18 @@ func (c Config) Validate() error {
 
 	if c.AuditLogsRetentionDays <= 0 {
 		return errors.New("AUDIT_LOGS_RETENTION_DAYS must be greater than zero")
+	}
+
+	if c.StreamingCacheTTLHours <= 0 {
+		return errors.New("STREAMING_CACHE_TTL_HOURS must be greater than zero")
+	}
+
+	if c.StreamingMonthlyQuotaCap < 0 {
+		return errors.New("STREAMING_MONTHLY_QUOTA_CAP cannot be negative")
+	}
+
+	if len(c.StreamingDefaultCountry) != 2 {
+		return errors.New("STREAMING_DEFAULT_COUNTRY must be a 2-letter ISO country code")
 	}
 
 	return nil
