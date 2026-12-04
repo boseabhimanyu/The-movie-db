@@ -253,3 +253,97 @@ func (s *StreamingService) buildOutboundLink(rawURL, serviceID string) string {
 }
 
 var _ = apperrors.ErrMediaNotFound
+
+type StreamingWarmResult struct {
+	Country      string `json:"country"`
+	RequestsUsed int    `json:"requestsUsed"`
+	TitlesCached int    `json:"titlesCached"`
+	MoviesCached int    `json:"moviesCached"`
+	ShowsCached  int    `json:"showsCached"`
+}
+
+// WarmPopularCache pre-populates MongoDB with the top popular movies and shows
+// in a country using batch search (20 titles per 1 API call).
+func (s *StreamingService) WarmPopularCache(
+	ctx context.Context,
+	countryCode string,
+	pagesPerType int, // e.g., 2 => 40 movies + 40 shows = 80 titles in 4 requests
+) (*StreamingWarmResult, error) {
+	if !s.streamingClient.IsConfigured() {
+		return nil, fmt.Errorf("streaming API key not configured")
+	}
+
+	country := s.normalizeCountry(countryCode)
+	if pagesPerType < 1 {
+		pagesPerType = 1
+	}
+	if pagesPerType > 5 {
+		pagesPerType = 5 // safety cap: max 10 requests total (100 movies + 100 shows)
+	}
+
+	ttl := time.Duration(s.cfg.StreamingCacheTTLHours) * time.Hour
+	if ttl <= 0 {
+		ttl = 336 * time.Hour
+	}
+
+	res := &StreamingWarmResult{Country: country}
+	now := time.Now().UTC()
+
+	for _, mediaType := range []string{"movie", "show"} {
+		cursor := ""
+		for p := 0; p < pagesPerType; p++ {
+			allowed, err := s.streamingRepo.TryConsumeQuota(ctx, s.cfg.StreamingMonthlyQuotaCap)
+			if err != nil || !allowed {
+				return res, nil
+			}
+
+			items, nextCursor, hasMore, err := s.streamingClient.SearchPopularBatch(ctx, mediaType, country, cursor)
+			if err != nil {
+				return res, err
+			}
+			res.RequestsUsed++
+
+			for _, item := range items {
+				providers := make([]models.StreamingProvider, 0, len(item.Options))
+				for _, opt := range item.Options {
+					providers = append(providers, models.StreamingProvider{
+						ServiceID:   opt.ServiceID,
+						ServiceName: opt.ServiceName,
+						Type:        opt.Type,
+						Link:        opt.Link,
+						VideoLink:   opt.VideoLink,
+						Quality:     opt.Quality,
+						Price:       opt.Price,
+						Currency:    opt.Currency,
+						AddonName:   opt.AddonName,
+						LogoLight:   opt.LogoLight,
+						LogoDark:    opt.LogoDark,
+					})
+				}
+
+				err := s.streamingRepo.UpsertCache(ctx, &models.StreamingAvailabilityCache{
+					MediaType: item.MediaType,
+					TMDBID:    item.TMDBID,
+					Country:   country,
+					Options:   providers,
+					ExpireAt:  now.Add(ttl),
+				})
+				if err == nil {
+					res.TitlesCached++
+					if item.MediaType == "movie" {
+						res.MoviesCached++
+					} else {
+						res.ShowsCached++
+					}
+				}
+			}
+
+			if !hasMore || nextCursor == "" {
+				break
+			}
+			cursor = nextCursor
+		}
+	}
+
+	return res, nil
+}
