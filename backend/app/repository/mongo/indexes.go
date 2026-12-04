@@ -670,11 +670,10 @@ func EnsureStreamingIndexes(
 			Keys: bson.D{
 				{Key: "media_type", Value: 1},
 				{Key: "tmdb_id", Value: 1},
-				{Key: "country", Value: 1},
 			},
 			Options: options.Index().
 				SetUnique(true).
-				SetName("unique_streaming_media_tmdb_country"),
+				SetName("unique_streaming_media_tmdb"),
 		},
 	}
 

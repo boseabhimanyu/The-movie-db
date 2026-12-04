@@ -35,12 +35,10 @@ func (r *StreamingRepository) GetCached(
 	ctx context.Context,
 	mediaType string,
 	tmdbID int,
-	country string,
 ) (*models.StreamingAvailabilityCache, error) {
 	filter := bson.M{
 		"media_type": strings.ToLower(strings.TrimSpace(mediaType)),
 		"tmdb_id":    tmdbID,
-		"country":    strings.ToUpper(strings.TrimSpace(country)),
 	}
 
 	var doc models.StreamingAvailabilityCache
@@ -61,27 +59,31 @@ func (r *StreamingRepository) UpsertCache(
 ) error {
 	now := time.Now().UTC()
 	entry.MediaType = strings.ToLower(strings.TrimSpace(entry.MediaType))
-	entry.Country = strings.ToUpper(strings.TrimSpace(entry.Country))
 	entry.FetchedAt = now
+	if entry.OptionsByCountry == nil {
+		entry.OptionsByCountry = map[string][]models.StreamingProvider{}
+	}
 
 	filter := bson.M{
 		"media_type": entry.MediaType,
 		"tmdb_id":    entry.TMDBID,
-		"country":    entry.Country,
 	}
 
 	update := bson.M{
 		"$set": bson.M{
-			"slug":       entry.Slug,
-			"options":    entry.Options,
-			"fetched_at": entry.FetchedAt,
-			"expire_at":  entry.ExpireAt,
+			"slug":               entry.Slug,
+			"options_by_country": entry.OptionsByCountry,
+			"fetched_at":         entry.FetchedAt,
+			"expire_at":          entry.ExpireAt,
+		},
+		"$unset": bson.M{
+			"country": "",
+			"options": "",
 		},
 		"$setOnInsert": bson.M{
 			"_id":        bson.NewObjectID(),
 			"media_type": entry.MediaType,
 			"tmdb_id":    entry.TMDBID,
-			"country":    entry.Country,
 		},
 	}
 

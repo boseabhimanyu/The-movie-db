@@ -21,21 +21,22 @@ type StreamingProvider struct {
 }
 
 type StreamingAvailabilityCache struct {
-	ID        bson.ObjectID       `bson:"_id,omitempty" json:"id"`
-	MediaType string              `bson:"media_type" json:"mediaType"` // "movie" | "show"
-	TMDBID    int                 `bson:"tmdb_id" json:"tmdbId"`
-	Slug      string              `bson:"slug" json:"slug"`
-	Country   string              `bson:"country" json:"country"` // ISO-2 uppercase, e.g. "IN", "US"
-	Options   []StreamingProvider `bson:"options" json:"options"`
-	FetchedAt time.Time           `bson:"fetched_at" json:"fetchedAt"`
-	ExpireAt  time.Time           `bson:"expire_at" json:"expireAt"`
+	ID               bson.ObjectID                  `bson:"_id,omitempty" json:"id"`
+	MediaType        string                         `bson:"media_type" json:"mediaType"` // "movie" | "show"
+	TMDBID           int                            `bson:"tmdb_id" json:"tmdbId"`
+	Slug             string                         `bson:"slug" json:"slug"`
+	OptionsByCountry map[string][]StreamingProvider `bson:"options_by_country" json:"optionsByCountry"`
+	FetchedAt        time.Time                      `bson:"fetched_at" json:"fetchedAt"`
+	ExpireAt         time.Time                      `bson:"expire_at" json:"expireAt"`
 }
 
 type StreamingAvailabilityResponse struct {
-	MediaType string              `json:"mediaType"`
-	Slug      string              `json:"slug"`
-	TMDBID    int                 `json:"tmdbId"`
-	Country   string              `json:"country"`
-	Cached    bool                `json:"cached"`
-	Options   []StreamingProvider `json:"options"`
+	MediaType          string              `json:"mediaType"`
+	Slug               string              `json:"slug"`
+	TMDBID             int                 `json:"tmdbId"`
+	Country            string              `json:"country"`
+	AvailableCountries []string            `json:"availableCountries"`
+	Cached             bool                `json:"cached"`
+	Verified           bool                `json:"verified"`
+	Options            []StreamingProvider `json:"options"`
 }
