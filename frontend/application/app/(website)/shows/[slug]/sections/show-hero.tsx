@@ -10,6 +10,7 @@ import type {
 import BookmarkButton from "@/app/(website)/components/BookmarkButton";
 import { useBookmarks } from "@/app/context/BookmarksContext";
 import PosterLightbox from "../../../components/media/PosterLightbox";
+import WhereToWatch from "../../../components/media/WhereToWatch";
 
 interface ShowHeroProps {
   show: ShowDetail;
@@ -397,7 +398,9 @@ export default function ShowHero({
             </div>
           </div>
         </div>
-
+        
+        {/* Where to Watch Bar */}
+     {showSlug && <WhereToWatch mediaType="show" mediaId={showSlug} />}
         {/* Full-Width Score & Personal Action Bar Below Poster & Trailer */}
         <div className="mt-8 flex w-full flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-zinc-900/90 px-6 py-4 backdrop-blur-xl">
           <div className="flex flex-wrap items-center gap-8">
