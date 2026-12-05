@@ -213,8 +213,8 @@ func isValidISO2Country(code string) bool {
 	return code != "XX" && code != "T1"
 }
 
-// decorateAffiliateLinks applies Primary (Amazon tag) -> Secondary (Cuelinks) -> plain direct link
-// dynamically at read time so changing affiliate IDs in .env updates cached items immediately.
+// decorateAffiliateLinks applies Cuelinks affiliate redirect wrapping dynamically at read time
+// so changing AFFILIATE_CUELINKS_PUB_ID in .env updates cached items immediately.
 func (s *StreamingService) decorateAffiliateLinks(
 	items []models.StreamingProvider,
 ) []models.StreamingProvider {
@@ -225,40 +225,21 @@ func (s *StreamingService) decorateAffiliateLinks(
 	out := make([]models.StreamingProvider, len(items))
 	for i, item := range items {
 		copyItem := item
-		copyItem.Link = s.buildOutboundLink(item.Link, item.ServiceID)
+		copyItem.Link = s.buildOutboundLink(item.Link)
 		if item.VideoLink != "" {
-			copyItem.VideoLink = s.buildOutboundLink(item.VideoLink, item.ServiceID)
+			copyItem.VideoLink = s.buildOutboundLink(item.VideoLink)
 		}
 		out[i] = copyItem
 	}
 	return out
 }
 
-func (s *StreamingService) buildOutboundLink(rawURL, serviceID string) string {
+func (s *StreamingService) buildOutboundLink(rawURL string) string {
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
 		return ""
 	}
 
-	parsed, err := url.Parse(trimmed)
-	if err != nil {
-		return trimmed
-	}
-
-	host := strings.ToLower(parsed.Hostname())
-	isAmazon := strings.EqualFold(serviceID, "prime") ||
-		strings.Contains(host, "amazon.") ||
-		strings.Contains(host, "primevideo.")
-
-	// 1. Primary: Direct Amazon Associate tag for Prime Video / Amazon links
-	if isAmazon && s.cfg.AffiliateAmazonTag != "" {
-		q := parsed.Query()
-		q.Set("tag", s.cfg.AffiliateAmazonTag)
-		parsed.RawQuery = q.Encode()
-		return parsed.String()
-	}
-
-	// 2. Secondary: Cuelinks universal affiliate redirect wrapper
 	if s.cfg.AffiliateCuelinksPubID != "" {
 		return fmt.Sprintf(
 			"https://linksredirect.com/?pub_id=%s&url=%s",
@@ -267,7 +248,6 @@ func (s *StreamingService) buildOutboundLink(rawURL, serviceID string) string {
 		)
 	}
 
-	// 3. Fallback: Clean unmodified deep link
 	return trimmed
 }
 
