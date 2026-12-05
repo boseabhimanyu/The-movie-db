@@ -108,11 +108,7 @@ func (s *StreamingService) getAvailability(
 	}
 
 	// Switch 1: Master visibility off -> skip cache & RapidAPI completely
-	if !enabled {
-		return resp, nil
-	}
-
-	if tmdbID <= 0 {
+	if !enabled || tmdbID <= 0 {
 		return resp, nil
 	}
 
@@ -124,7 +120,7 @@ func (s *StreamingService) getAvailability(
 			resp.Cached = true
 			resp.Verified = true
 			resp.AvailableCountries = extractAvailableCountries(cached.OptionsByCountry)
-			resp.Options = s.decorateAffiliateLinks(cached.OptionsByCountry[country])
+			resp.Options = s.decorateAffiliateLinks(cached.OptionsByCountry[country], mediaType)
 			return resp, nil
 		}
 	}
@@ -135,12 +131,12 @@ func (s *StreamingService) getAvailability(
 			resp.Cached = true
 			resp.Verified = true
 			resp.AvailableCountries = extractAvailableCountries(cached.OptionsByCountry)
-			resp.Options = s.decorateAffiliateLinks(cached.OptionsByCountry[country])
+			resp.Options = s.decorateAffiliateLinks(cached.OptionsByCountry[country], mediaType)
 		}
 		return resp, nil
 	}
 
-	// 2. If API key is not configured, fall back to stale cache (or empty if never cached)
+	// 2. If RapidAPI key is not configured, fall back to stale cache (or empty if never cached)
 	if !s.streamingClient.IsConfigured() {
 		return serveStaleFallback()
 	}
@@ -151,7 +147,7 @@ func (s *StreamingService) getAvailability(
 		return serveStaleFallback()
 	}
 
-	// 4. Fetch all countries in a single API call
+	// 4. Fetch all countries in a single RapidAPI call
 	rawByCountry, err := s.streamingClient.GetAllCountriesByTMDB(ctx, mediaType, tmdbID)
 	if err != nil {
 		return serveStaleFallback()
@@ -175,7 +171,7 @@ func (s *StreamingService) getAvailability(
 
 	resp.Verified = true
 	resp.AvailableCountries = extractAvailableCountries(providersByCountry)
-	resp.Options = s.decorateAffiliateLinks(providersByCountry[country])
+	resp.Options = s.decorateAffiliateLinks(providersByCountry[country], mediaType)
 	return resp, nil
 }
 
@@ -233,6 +229,7 @@ func isValidISO2Country(code string) bool {
 // so changing AFFILIATE_CUELINKS_PUB_ID in .env updates cached items immediately.
 func (s *StreamingService) decorateAffiliateLinks(
 	items []models.StreamingProvider,
+	mediaType string,
 ) []models.StreamingProvider {
 	if len(items) == 0 {
 		return []models.StreamingProvider{}
@@ -241,30 +238,34 @@ func (s *StreamingService) decorateAffiliateLinks(
 	out := make([]models.StreamingProvider, len(items))
 	for i, item := range items {
 		copyItem := item
-		copyItem.Link = s.buildOutboundLink(item.Link)
+		copyItem.Link = s.buildOutboundLink(item.Link, mediaType)
 		if item.VideoLink != "" {
-			copyItem.VideoLink = s.buildOutboundLink(item.VideoLink)
+			copyItem.VideoLink = s.buildOutboundLink(item.VideoLink, mediaType)
 		}
 		out[i] = copyItem
 	}
 	return out
 }
 
-func (s *StreamingService) buildOutboundLink(rawURL string) string {
+func (s *StreamingService) buildOutboundLink(rawURL, subID string) string {
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
 		return ""
 	}
 
-	if s.cfg.AffiliateCuelinksPubID != "" {
-		return fmt.Sprintf(
-			"https://linksredirect.com/?pub_id=%s&url=%s",
-			url.QueryEscape(s.cfg.AffiliateCuelinksPubID),
-			url.QueryEscape(trimmed),
-		)
+	pubID := strings.TrimSpace(s.cfg.AffiliateCuelinksPubID)
+	if pubID == "" {
+		return trimmed
 	}
 
-	return trimmed
+	q := url.Values{}
+	q.Set("pub_id", pubID)
+	q.Set("url", trimmed)
+	if subID != "" {
+		q.Set("subid", subID)
+	}
+
+	return "https://linksredirect.com/?" + q.Encode()
 }
 
 var _ = apperrors.ErrMediaNotFound
