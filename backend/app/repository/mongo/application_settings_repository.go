@@ -118,6 +118,12 @@ func (r *ApplicationSettingsRepository) EnsureDefaults(ctx context.Context) erro
 							10,
 						},
 					},
+					"streaming_enabled": bson.M{
+						"$ifNull": bson.A{
+							"$streaming_enabled",
+							true,
+						},
+					},
 				},
 			},
 		},
@@ -248,6 +254,26 @@ func (r *ApplicationSettingsRepository) UpdateDailyReportLimit(
 				"daily_report_limit": limit,
 				"updated_at":         time.Now().UTC(),
 				"updated_by":         updatedBy,
+			},
+		},
+	)
+
+	return err
+}
+
+func (r *ApplicationSettingsRepository) UpdateStreamingEnabled(
+	ctx context.Context,
+	enabled bool,
+	updatedBy string,
+) error {
+	_, err := r.collection.UpdateOne(
+		ctx,
+		bson.M{"_id": models.ApplicationSettingsID},
+		bson.M{
+			"$set": bson.M{
+				"streaming_enabled": enabled,
+				"updated_at":        time.Now().UTC(),
+				"updated_by":        updatedBy,
 			},
 		},
 	)

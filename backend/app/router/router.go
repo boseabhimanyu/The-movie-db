@@ -231,6 +231,7 @@ func NewRouter(
 		streamingClient,
 		movieService,
 		showService,
+		settingsService,
 		cfg,
 	)
 	streamingHandler := handler.NewStreamingHandler(streamingService, cfg.StreamingDefaultCountry)

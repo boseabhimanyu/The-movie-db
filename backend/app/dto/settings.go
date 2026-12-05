@@ -2,6 +2,7 @@ package dto
 
 type PublicSettingsResponse struct {
 	RegistrationEnabled bool   `json:"registration_enabled"`
+	StreamingEnabled    bool   `json:"streaming_enabled"`
 	LoginHint           string `json:"login_hint"`
 }
 
@@ -25,6 +26,7 @@ type UpdateSettingsRequest struct {
 	LoginWithPhone        *bool                `json:"login_with_phone"`
 	UnverifiedMaxReviews  *int                 `json:"unverified_max_reviews"`
 	DailyReportLimit      *int                 `json:"daily_report_limit"`
+	StreamingEnabled      *bool                `json:"streaming_enabled"`
 	MenuMaxDepth          *MenuMaxDepthRequest `json:"menu_max_depth"`
 }
 
@@ -36,6 +38,7 @@ type PrivateSettingsResponse struct {
 	LoginWithPhone        bool                 `json:"login_with_phone"`
 	UnverifiedMaxReviews  int                  `json:"unverified_max_reviews"`
 	DailyReportLimit      int                  `json:"daily_report_limit"`
+	StreamingEnabled      bool                 `json:"streaming_enabled"`
 	MenuMaxDepth          MenuMaxDepthResponse `json:"menu_max_depth"`
 }
 

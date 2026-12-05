@@ -16,6 +16,7 @@ type ApplicationSettings struct {
 	UnverifiedMaxReviews  int                  `bson:"unverified_max_reviews" json:"unverifiedMaxReviews"`
 	DailyReportLimit      int                  `bson:"daily_report_limit" json:"daily_report_limit"`
 	MenuMaxDepth          MenuMaxDepthSettings `bson:"menu_max_depth" json:"menuMaxDepth"`
+	StreamingEnabled      bool                 `bson:"streaming_enabled" json:"streamingEnabled"`
 	UpdatedAt             time.Time            `bson:"updated_at" json:"-"`
 	UpdatedBy             string               `bson:"updated_by" json:"-"`
 }

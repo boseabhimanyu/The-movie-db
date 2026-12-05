@@ -271,3 +271,26 @@ func (s *SettingsService) UpdateDailyReportLimit(
 		updatedBy,
 	)
 }
+
+func (s *SettingsService) IsStreamingEnabled(
+	ctx context.Context,
+) (bool, error) {
+	settings, err := s.settingsRepository.Get(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	return settings.StreamingEnabled, nil
+}
+
+func (s *SettingsService) UpdateStreamingEnabled(
+	ctx context.Context,
+	enabled bool,
+	updatedBy string,
+) error {
+	return s.settingsRepository.UpdateStreamingEnabled(
+		ctx,
+		enabled,
+		updatedBy,
+	)
+}

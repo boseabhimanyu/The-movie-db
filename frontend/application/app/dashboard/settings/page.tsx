@@ -21,6 +21,7 @@ type Settings = {
   login_with_phone: boolean;
   unverified_max_reviews: number;
   daily_report_limit: number;
+  streaming_enabled: boolean;
   menu_max_depth: MenuMaxDepth;
 };
 
@@ -39,6 +40,7 @@ const defaultSettings: Settings = {
   login_with_phone: false,
   unverified_max_reviews: 3,
   daily_report_limit: 10,
+  streaming_enabled: true,
   menu_max_depth: {
     top: 1,
     left: 1,
@@ -199,6 +201,10 @@ export default function SettingsPage() {
         const loaded: Settings = {
           ...defaultSettings,
           ...data,
+          streaming_enabled:
+            typeof data?.streaming_enabled === "boolean"
+              ? data.streaming_enabled
+              : defaultSettings.streaming_enabled,
           unverified_max_reviews:
             typeof data?.unverified_max_reviews === "number"
               ? data.unverified_max_reviews
@@ -792,6 +798,25 @@ export default function SettingsPage() {
           )}
         </section>
 
+          <section className="glass rounded-3xl p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold">Where to Watch</h2>
+
+            <p className="mt-1 text-sm text-zinc-600">
+              Show or hide streaming availability sections across movie and TV
+              show pages.
+            </p>
+          </div>
+
+          <div className="mt-5">
+            <ToggleRow
+              label="Streaming availability"
+              description="Display streaming, rental, and purchase providers on title pages."
+              enabled={settings.streaming_enabled}
+              onChange={(value) => updateSetting("streaming_enabled", value)}
+            />
+          </div>
+        </section>
         <section className="glass rounded-3xl p-5 sm:p-6">
           <div>
             <h2 className="text-base font-semibold">Menu depth</h2>

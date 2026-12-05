@@ -20,6 +20,7 @@ type StreamingService struct {
 	streamingClient *streaming.Client
 	movieService    *MovieService
 	showService     *ShowService
+	settingsService *SettingsService
 	cfg             config.Config
 }
 
@@ -28,6 +29,7 @@ func NewStreamingService(
 	streamingClient *streaming.Client,
 	movieService *MovieService,
 	showService *ShowService,
+	settingsService *SettingsService,
 	cfg config.Config,
 ) *StreamingService {
 	return &StreamingService{
@@ -35,6 +37,7 @@ func NewStreamingService(
 		streamingClient: streamingClient,
 		movieService:    movieService,
 		showService:     showService,
+		settingsService: settingsService,
 		cfg:             cfg,
 	}
 }
@@ -85,7 +88,15 @@ func (s *StreamingService) getAvailability(
 	country := s.normalizeCountry(countryCode)
 	now := time.Now().UTC()
 
+	enabled := true
+	if s.settingsService != nil {
+		if val, err := s.settingsService.IsStreamingEnabled(ctx); err == nil {
+			enabled = val
+		}
+	}
+
 	resp := &models.StreamingAvailabilityResponse{
+		Enabled:            enabled,
 		MediaType:          mediaType,
 		Slug:               slug,
 		TMDBID:             tmdbID,
@@ -94,6 +105,11 @@ func (s *StreamingService) getAvailability(
 		Verified:           false,
 		Options:            []models.StreamingProvider{},
 		AvailableCountries: []string{},
+	}
+
+	// Switch 1: Master visibility off -> skip cache & RapidAPI completely
+	if !enabled {
+		return resp, nil
 	}
 
 	if tmdbID <= 0 {

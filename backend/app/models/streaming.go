@@ -31,6 +31,7 @@ type StreamingAvailabilityCache struct {
 }
 
 type StreamingAvailabilityResponse struct {
+	Enabled            bool                `json:"enabled"`
 	MediaType          string              `json:"mediaType"`
 	Slug               string              `json:"slug"`
 	TMDBID             int                 `json:"tmdbId"`
