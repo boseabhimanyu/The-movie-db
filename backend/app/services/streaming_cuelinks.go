@@ -226,3 +226,9 @@ func (s *SetupRapidAPICuelinks) WarmPopularCache(
 
 	return res, nil
 }
+
+func (s *SetupRapidAPICuelinks) GetMonthlyUsage(
+	ctx context.Context,
+) (models.StreamingMonthlyUsage, error) {
+	return s.streamingRepo.GetMonthlyUsage(ctx, s.cfg.StreamingMonthlyQuotaCap)
+}

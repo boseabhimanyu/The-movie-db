@@ -15,6 +15,13 @@ type MenuMaxDepth = {
 
 type StreamingSetupMode = "cuelinks" | "amazonaffiliate";
 
+type StreamingMonthlyUsage = {
+  month: string;
+  used: number;
+  limit: number;
+  remaining: number;
+};
+
 type Settings = {
   registration_enabled: boolean;
   two_factor_enabled: boolean;
@@ -183,6 +190,10 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Streaming API monthly usage state
+  const [streamingUsage, setStreamingUsage] =
+    useState<StreamingMonthlyUsage | null>(null);
+
   // Word moderation state
   const [moderationWords, setModerationWords] = useState<ModerationWords>(
     defaultModerationWords,
@@ -195,14 +206,15 @@ export default function SettingsPage() {
 
   useEffect(() => {
     async function loadData() {
-      const [settingsRes, moderationRes] = await Promise.allSettled([
+      const [settingsRes, moderationRes, usageRes] = await Promise.allSettled([
         api.get<Settings>("/admin/settings"),
         api.get<ModerationWords>("/admin/moderation/words"),
+        api.get<StreamingMonthlyUsage>("/admin/streaming/usage"),
       ]);
 
       if (settingsRes.status === "fulfilled") {
         const data = settingsRes.value.data;
-      const loaded: Settings = {
+        const loaded: Settings = {
           ...defaultSettings,
           ...data,
           streaming_enabled:
@@ -243,6 +255,10 @@ export default function SettingsPage() {
           ),
           "error",
         );
+      }
+
+      if (usageRes.status === "fulfilled" && usageRes.value.data) {
+        setStreamingUsage(usageRes.value.data);
       }
 
       setLoading(false);
@@ -425,6 +441,14 @@ export default function SettingsPage() {
   const isReportPresetValue = REPORT_LIMIT_PRESETS.includes(
     settings.daily_report_limit,
   );
+
+  const usagePercentage =
+    streamingUsage && streamingUsage.limit > 0
+      ? Math.min(
+          100,
+          Math.round((streamingUsage.used / streamingUsage.limit) * 100),
+        )
+      : 0;
 
   return (
     <main className="p-4 sm:p-6 lg:p-8">
@@ -806,7 +830,7 @@ export default function SettingsPage() {
           )}
         </section>
 
-          <section className="glass rounded-3xl p-5 sm:p-6">
+        <section className="glass rounded-3xl p-5 sm:p-6">
           <div>
             <h2 className="text-base font-semibold">Where to Watch</h2>
 
@@ -849,6 +873,46 @@ export default function SettingsPage() {
                 </select>
               </label>
             )}
+
+            {settings.streaming_enabled &&
+              settings.streaming_setup_mode === "cuelinks" &&
+              streamingUsage && (
+                <div className="rounded-2xl border border-white/70 bg-white/40 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-zinc-800">
+                      Monthly RapidAPI usage ({streamingUsage.month} UTC)
+                    </span>
+                    <span className="text-sm font-semibold text-zinc-900">
+                      {streamingUsage.used}
+                      {streamingUsage.limit > 0
+                        ? ` / ${streamingUsage.limit}`
+                        : ""}{" "}
+                      calls
+                    </span>
+                  </div>
+
+                  {streamingUsage.limit > 0 && (
+                    <>
+                      <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-200/80">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            usagePercentage >= 90
+                              ? "bg-red-500"
+                              : usagePercentage >= 70
+                                ? "bg-amber-500"
+                                : "bg-emerald-500"
+                          }`}
+                          style={{ width: `${usagePercentage}%` }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-xs text-zinc-500">
+                        {streamingUsage.remaining} requests remaining this
+                        month.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
           </div>
         </section>
 

@@ -543,6 +543,9 @@ func NewRouter(
 	admin.GET("/reports/:id", reportHandler.GetAdminReport)
 	admin.PATCH("/reports/:id/status", reportHandler.ResolveReport)
 
+	// RapiApi api uasge
+	admin.GET("/streaming/usage", streamingHandler.GetMonthlyUsage)
+
 	// Admin pages
 	admin.POST("/pages", pageHandler.Create)
 	admin.GET("/pages", pageHandler.List)

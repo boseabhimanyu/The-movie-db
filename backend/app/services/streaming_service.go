@@ -15,6 +15,10 @@ const (
 	StreamingAmazon           = "amazonaffiliate"
 )
 
+type StreamingUsageReporter interface {
+	GetMonthlyUsage(ctx context.Context) (models.StreamingMonthlyUsage, error)
+}
+
 type StreamingWarmResult struct {
 	RequestsUsed int `json:"requestsUsed"`
 	TitlesCached int `json:"titlesCached"`
@@ -189,6 +193,20 @@ func isValidISO2Country(code string) bool {
 		}
 	}
 	return code != "XX" && code != "T1"
+}
+
+func (s *StreamingService) GetMonthlyUsage(ctx context.Context) (models.StreamingMonthlyUsage, error) {
+	setup := s.resolveActiveSetup(ctx)
+	if setup == nil {
+		return models.StreamingMonthlyUsage{}, nil
+	}
+
+	reporter, ok := setup.(StreamingUsageReporter)
+	if !ok {
+		return models.StreamingMonthlyUsage{}, nil
+	}
+
+	return reporter.GetMonthlyUsage(ctx)
 }
 
 var _ = apperrors.ErrMediaNotFound

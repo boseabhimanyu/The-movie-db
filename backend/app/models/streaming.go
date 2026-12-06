@@ -41,3 +41,10 @@ type StreamingAvailabilityResponse struct {
 	Verified           bool                `json:"verified"`
 	Options            []StreamingProvider `json:"options"`
 }
+
+type StreamingMonthlyUsage struct {
+	Month     string `json:"month"`
+	Used      int    `json:"used"`
+	Limit     int    `json:"limit"`
+	Remaining int    `json:"remaining"`
+}

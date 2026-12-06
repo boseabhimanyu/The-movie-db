@@ -104,3 +104,22 @@ func isValidISO2(code string) bool {
 	}
 	return code != "XX" && code != "T1"
 }
+
+func (h *StreamingHandler) GetMonthlyUsage(c *gin.Context) {
+	if h.streamingService == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error": "streaming service unavailable",
+		})
+		return
+	}
+
+	usage, err := h.streamingService.GetMonthlyUsage(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "unable to fetch streaming usage",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, usage)
+}
