@@ -149,36 +149,6 @@ func (c *Client) GetAllCountriesByTMDB(
 	return mapRawOptionsByCountry(parsed.StreamingOptions), nil
 }
 
-type BatchStreamingItem struct {
-	MediaType        string                       `json:"mediaType"` // "movie" or "show"
-	TMDBID           int                          `json:"tmdbId"`
-	Title            string                       `json:"title"`
-	OptionsByCountry map[string][]StreamingOption `json:"optionsByCountry"`
-}
-
-type apiSearchFiltersResponse struct {
-	Shows      []apiSearchShowItem `json:"shows"`
-	HasMore    bool                `json:"hasMore"`
-	NextCursor string              `json:"nextCursor"`
-}
-
-type apiSearchShowItem struct {
-	ShowType         string                          `json:"showType"` // "movie" or "series"
-	TMDBID           string                          `json:"tmdbId"`   // e.g. "movie/238" or "tv/84773"
-	Title            string                          `json:"title"`
-	StreamingOptions map[string][]apiStreamingOption `json:"streamingOptions"`
-}
-
-func parseTMDBIDString(raw string) int {
-	trimmed := strings.TrimSpace(raw)
-	if idx := strings.LastIndex(trimmed, "/"); idx != -1 {
-		trimmed = trimmed[idx+1:]
-	}
-	var id int
-	_, _ = fmt.Sscanf(trimmed, "%d", &id)
-	return id
-}
-
 func mapRawOptions(rawList []apiStreamingOption) []StreamingOption {
 	seen := make(map[string]struct{}, len(rawList))
 	results := make([]StreamingOption, 0, len(rawList))
@@ -210,79 +180,4 @@ func mapRawOptions(rawList []apiStreamingOption) []StreamingOption {
 		results = append(results, opt)
 	}
 	return results
-}
-
-// SearchPopularBatch fetches up to 20 popular titles per request across all countries
-// using cursor pagination, omitting country so global availability is returned per title.
-func (c *Client) SearchPopularBatch(
-	ctx context.Context,
-	mediaType string, // "movie", "show", or "" for both
-	cursor string,
-) ([]BatchStreamingItem, string, bool, error) {
-	if !c.IsConfigured() {
-		return nil, "", false, fmt.Errorf("streaming API key not configured")
-	}
-
-	params := url.Values{}
-	params.Set("order_by", "popularity_1year")
-	params.Set("order_direction", "desc")
-	params.Set("series_granularity", "show")
-
-	if strings.EqualFold(mediaType, "movie") {
-		params.Set("show_type", "movie")
-	} else if strings.EqualFold(mediaType, "show") || strings.EqualFold(mediaType, "series") {
-		params.Set("show_type", "series")
-	}
-
-	if strings.TrimSpace(cursor) != "" {
-		params.Set("cursor", strings.TrimSpace(cursor))
-	}
-
-	endpoint := fmt.Sprintf("https://%s/shows/search/filters?%s", c.apiHost, params.Encode())
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, "", false, err
-	}
-	req.Header.Set("X-RapidAPI-Key", c.apiKey)
-	req.Header.Set("X-RapidAPI-Host", c.apiHost)
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, "", false, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, "", false, fmt.Errorf("streaming batch API status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
-	}
-
-	var parsed apiSearchFiltersResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		return nil, "", false, err
-	}
-
-	items := make([]BatchStreamingItem, 0, len(parsed.Shows))
-	for _, s := range parsed.Shows {
-		tmdbID := parseTMDBIDString(s.TMDBID)
-		if tmdbID <= 0 {
-			continue
-		}
-
-		normalizedType := "movie"
-		if strings.EqualFold(s.ShowType, "series") || strings.EqualFold(s.ShowType, "show") {
-			normalizedType = "show"
-		}
-
-		items = append(items, BatchStreamingItem{
-			MediaType:        normalizedType,
-			TMDBID:           tmdbID,
-			Title:            s.Title,
-			OptionsByCountry: mapRawOptionsByCountry(s.StreamingOptions),
-		})
-	}
-
-	return items, parsed.NextCursor, parsed.HasMore, nil
 }

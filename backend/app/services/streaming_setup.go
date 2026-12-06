@@ -8,7 +8,7 @@ import (
 	"movie-app/models"
 )
 
-// StreamingSetup defines the contract every setup mode ("setup1", "setup2", etc.) implements.
+// StreamingSetup defines the contract every setup mode ("cuelinks", "amazonaffiliate", etc.) implements.
 type StreamingSetup interface {
 	ID() string
 	GetAvailability(
@@ -18,11 +18,6 @@ type StreamingSetup interface {
 		slug string,
 		country string,
 	) (*models.StreamingAvailabilityResponse, error)
-}
-
-// StreamingCacheWarmer is an optional capability for setups that support batch cache pre-warming.
-type StreamingCacheWarmer interface {
-	WarmPopularCache(ctx context.Context, pagesPerType int) (*StreamingWarmResult, error)
 }
 
 func mapClientOptionsByCountry(

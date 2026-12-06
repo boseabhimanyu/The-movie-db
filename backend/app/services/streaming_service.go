@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"movie-app/apperrors"
@@ -17,13 +16,6 @@ const (
 
 type StreamingUsageReporter interface {
 	GetMonthlyUsage(ctx context.Context) (models.StreamingMonthlyUsage, error)
-}
-
-type StreamingWarmResult struct {
-	RequestsUsed int `json:"requestsUsed"`
-	TitlesCached int `json:"titlesCached"`
-	MoviesCached int `json:"moviesCached"`
-	ShowsCached  int `json:"showsCached"`
 }
 
 type StreamingService struct {
@@ -142,23 +134,6 @@ func (s *StreamingService) getAvailability(
 		resp.Enabled = enabled
 	}
 	return resp, nil
-}
-
-func (s *StreamingService) WarmPopularCache(
-	ctx context.Context,
-	pagesPerType int,
-) (*StreamingWarmResult, error) {
-	setup := s.resolveActiveSetup(ctx)
-	if setup == nil {
-		return nil, fmt.Errorf("active streaming setup is not configured")
-	}
-
-	warmer, ok := setup.(StreamingCacheWarmer)
-	if !ok {
-		return nil, fmt.Errorf("setup %q does not support batch cache warming", setup.ID())
-	}
-
-	return warmer.WarmPopularCache(ctx, pagesPerType)
 }
 
 func (s *StreamingService) resolveActiveSetup(ctx context.Context) StreamingSetup {

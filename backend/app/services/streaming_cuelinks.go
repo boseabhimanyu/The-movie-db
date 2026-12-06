@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -159,72 +158,6 @@ func (s *SetupRapidAPICuelinks) buildOutboundLink(rawURL, subID string) string {
 	}
 
 	return "https://linksredirect.com/?" + q.Encode()
-}
-
-// WarmPopularCache pre-populates MongoDB with the top popular movies and shows
-// globally across all countries using batch search (20 titles per 1 API call).
-func (s *SetupRapidAPICuelinks) WarmPopularCache(
-	ctx context.Context,
-	pagesPerType int,
-) (*StreamingWarmResult, error) {
-	if !s.streamingClient.IsConfigured() {
-		return nil, fmt.Errorf("streaming API key not configured")
-	}
-
-	if pagesPerType < 1 {
-		pagesPerType = 1
-	}
-	if pagesPerType > 5 {
-		pagesPerType = 5
-	}
-
-	ttl := time.Duration(s.cfg.StreamingCacheTTLHours) * time.Hour
-	if ttl <= 0 {
-		ttl = 336 * time.Hour
-	}
-
-	res := &StreamingWarmResult{}
-	now := time.Now().UTC()
-
-	for _, mediaType := range []string{"movie", "show"} {
-		cursor := ""
-		for p := 0; p < pagesPerType; p++ {
-			allowed, err := s.streamingRepo.TryConsumeQuota(ctx, s.cfg.StreamingMonthlyQuotaCap)
-			if err != nil || !allowed {
-				return res, nil
-			}
-
-			items, nextCursor, hasMore, err := s.streamingClient.SearchPopularBatch(ctx, mediaType, cursor)
-			if err != nil {
-				return res, err
-			}
-			res.RequestsUsed++
-
-			for _, item := range items {
-				err := s.streamingRepo.UpsertCache(ctx, &models.StreamingAvailabilityCache{
-					MediaType:        item.MediaType,
-					TMDBID:           item.TMDBID,
-					OptionsByCountry: mapClientOptionsByCountry(item.OptionsByCountry),
-					ExpireAt:         now.Add(ttl),
-				})
-				if err == nil {
-					res.TitlesCached++
-					if item.MediaType == "movie" {
-						res.MoviesCached++
-					} else {
-						res.ShowsCached++
-					}
-				}
-			}
-
-			if !hasMore || nextCursor == "" {
-				break
-			}
-			cursor = nextCursor
-		}
-	}
-
-	return res, nil
 }
 
 func (s *SetupRapidAPICuelinks) GetMonthlyUsage(
