@@ -67,6 +67,7 @@ func (h *SettingsHandler) GetPrivateSettings(c *gin.Context) {
 		UnverifiedMaxReviews:  settings.UnverifiedMaxReviews,
 		DailyReportLimit:      settings.DailyReportLimit,
 		StreamingEnabled:      settings.StreamingEnabled,
+		StreamingSetupMode:    settings.StreamingSetupMode,
 		MenuMaxDepth: dto.MenuMaxDepthResponse{
 			Top:    settings.MenuMaxDepth.Top,
 			Left:   settings.MenuMaxDepth.Left,
@@ -93,6 +94,7 @@ func (h *SettingsHandler) Update(c *gin.Context) {
 		req.UnverifiedMaxReviews == nil &&
 		req.DailyReportLimit == nil &&
 		req.StreamingEnabled == nil &&
+		req.StreamingSetupMode == nil &&
 		req.MenuMaxDepth == nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "no settings to update",
@@ -227,6 +229,19 @@ func (h *SettingsHandler) Update(c *gin.Context) {
 		); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error": "failed to update streaming setting",
+			})
+			return
+		}
+	}
+
+	if req.StreamingSetupMode != nil {
+		if err := h.settingsService.UpdateStreamingSetupMode(
+			c.Request.Context(),
+			*req.StreamingSetupMode,
+			actorID,
+		); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": err.Error(),
 			})
 			return
 		}

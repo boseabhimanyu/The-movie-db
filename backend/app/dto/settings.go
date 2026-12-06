@@ -17,7 +17,6 @@ type MenuMaxDepthResponse struct {
 	Left   int `json:"left"`
 	Bottom int `json:"bottom"`
 }
-
 type UpdateSettingsRequest struct {
 	RegistrationEnabled   *bool                `json:"registration_enabled"`
 	TwoFactorEnabled      *bool                `json:"two_factor_enabled"`
@@ -27,6 +26,7 @@ type UpdateSettingsRequest struct {
 	UnverifiedMaxReviews  *int                 `json:"unverified_max_reviews"`
 	DailyReportLimit      *int                 `json:"daily_report_limit"`
 	StreamingEnabled      *bool                `json:"streaming_enabled"`
+	StreamingSetupMode    *string              `json:"streaming_setup_mode"`
 	MenuMaxDepth          *MenuMaxDepthRequest `json:"menu_max_depth"`
 }
 
@@ -39,6 +39,7 @@ type PrivateSettingsResponse struct {
 	UnverifiedMaxReviews  int                  `json:"unverified_max_reviews"`
 	DailyReportLimit      int                  `json:"daily_report_limit"`
 	StreamingEnabled      bool                 `json:"streaming_enabled"`
+	StreamingSetupMode    string               `json:"streaming_setup_mode"`
 	MenuMaxDepth          MenuMaxDepthResponse `json:"menu_max_depth"`
 }
 

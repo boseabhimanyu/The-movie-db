@@ -17,10 +17,10 @@ type ApplicationSettings struct {
 	DailyReportLimit      int                  `bson:"daily_report_limit" json:"daily_report_limit"`
 	MenuMaxDepth          MenuMaxDepthSettings `bson:"menu_max_depth" json:"menuMaxDepth"`
 	StreamingEnabled      bool                 `bson:"streaming_enabled" json:"streamingEnabled"`
+	StreamingSetupMode    string               `bson:"streaming_setup_mode" json:"streamingSetupMode"`
 	UpdatedAt             time.Time            `bson:"updated_at" json:"-"`
 	UpdatedBy             string               `bson:"updated_by" json:"-"`
 }
-
 type MenuMaxDepthSettings struct {
 	Top    int `bson:"top" json:"top"`
 	Left   int `bson:"left" json:"left"`

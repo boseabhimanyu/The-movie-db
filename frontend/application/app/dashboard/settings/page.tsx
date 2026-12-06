@@ -13,6 +13,8 @@ type MenuMaxDepth = {
   bottom: number;
 };
 
+type StreamingSetupMode = "cuelinks" | "amazonaffiliate";
+
 type Settings = {
   registration_enabled: boolean;
   two_factor_enabled: boolean;
@@ -22,6 +24,7 @@ type Settings = {
   unverified_max_reviews: number;
   daily_report_limit: number;
   streaming_enabled: boolean;
+  streaming_setup_mode: StreamingSetupMode;
   menu_max_depth: MenuMaxDepth;
 };
 
@@ -40,7 +43,8 @@ const defaultSettings: Settings = {
   login_with_phone: false,
   unverified_max_reviews: 3,
   daily_report_limit: 10,
-  streaming_enabled: true,
+  streaming_enabled: false,
+  streaming_setup_mode: "cuelinks",
   menu_max_depth: {
     top: 1,
     left: 1,
@@ -198,13 +202,17 @@ export default function SettingsPage() {
 
       if (settingsRes.status === "fulfilled") {
         const data = settingsRes.value.data;
-        const loaded: Settings = {
+      const loaded: Settings = {
           ...defaultSettings,
           ...data,
           streaming_enabled:
             typeof data?.streaming_enabled === "boolean"
               ? data.streaming_enabled
               : defaultSettings.streaming_enabled,
+          streaming_setup_mode:
+            data?.streaming_setup_mode === "amazonaffiliate"
+              ? "amazonaffiliate"
+              : "cuelinks",
           unverified_max_reviews:
             typeof data?.unverified_max_reviews === "number"
               ? data.unverified_max_reviews
@@ -808,15 +816,42 @@ export default function SettingsPage() {
             </p>
           </div>
 
-          <div className="mt-5">
+          <div className="mt-5 space-y-4">
             <ToggleRow
               label="Streaming availability"
               description="Display streaming, rental, and purchase providers on title pages."
               enabled={settings.streaming_enabled}
               onChange={(value) => updateSetting("streaming_enabled", value)}
             />
+
+            {settings.streaming_enabled && (
+              <label className="block pt-1">
+                <span className="text-sm font-medium text-zinc-800">
+                  Active setup mode
+                </span>
+
+                <select
+                  value={settings.streaming_setup_mode}
+                  onChange={(event) =>
+                    updateSetting(
+                      "streaming_setup_mode",
+                      event.target.value as StreamingSetupMode,
+                    )
+                  }
+                  className="mt-2 h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/60 sm:max-w-md"
+                >
+                  <option value="cuelinks">
+                    Setup 1 — RapidAPI + Cuelinks
+                  </option>
+                  <option value="amazonaffiliate">
+                    Setup 2 — Amazon Affiliate (Reserved)
+                  </option>
+                </select>
+              </label>
+            )}
           </div>
         </section>
+
         <section className="glass rounded-3xl p-5 sm:p-6">
           <div>
             <h2 className="text-base font-semibold">Menu depth</h2>

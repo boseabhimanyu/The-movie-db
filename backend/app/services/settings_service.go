@@ -294,3 +294,38 @@ func (s *SettingsService) UpdateStreamingEnabled(
 		updatedBy,
 	)
 }
+
+func (s *SettingsService) GetStreamingSetupMode(
+	ctx context.Context,
+) (string, error) {
+	settings, err := s.settingsRepository.Get(ctx)
+	if err != nil {
+		return StreamingRapidAPICuelinks, err
+	}
+
+	mode := strings.TrimSpace(settings.StreamingSetupMode)
+	if mode == "" {
+		return StreamingRapidAPICuelinks, nil
+	}
+
+	return mode, nil
+}
+
+func (s *SettingsService) UpdateStreamingSetupMode(
+	ctx context.Context,
+	mode string,
+	updatedBy string,
+) error {
+	normalized := strings.ToLower(strings.TrimSpace(mode))
+	switch normalized {
+	case StreamingRapidAPICuelinks, StreamingAmazon:
+	default:
+		return errors.New("invalid streaming setup mode: must be cuelinks or amazonaffiliate")
+	}
+
+	return s.settingsRepository.UpdateStreamingSetupMode(
+		ctx,
+		normalized,
+		updatedBy,
+	)
+}

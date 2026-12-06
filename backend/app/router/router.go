@@ -226,13 +226,18 @@ func NewRouter(
 		movieRepository,
 		showRepository,
 	)
-	streamingService := services.NewStreamingService(
+	setupRapidAPICuelinks := services.NewSetupRapidAPICuelinks(
 		streamingRepository,
 		streamingClient,
+		cfg,
+	)
+
+	streamingService := services.NewStreamingService(
 		movieService,
 		showService,
 		settingsService,
 		cfg,
+		setupRapidAPICuelinks,
 	)
 	streamingHandler := handler.NewStreamingHandler(streamingService, cfg.StreamingDefaultCountry)
 	bookmarkHandler := handler.NewBookmarkHandler(bookmarkService)

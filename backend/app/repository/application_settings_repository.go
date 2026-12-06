@@ -16,4 +16,5 @@ type ApplicationSettingsRepository interface {
 	UpdateUnverifiedMaxReviews(ctx context.Context, maxReviews int, updatedBy string) error
 	UpdateDailyReportLimit(ctx context.Context, limit int, updatedBy string) error
 	UpdateStreamingEnabled(ctx context.Context, enabled bool, updatedBy string) error
+	UpdateStreamingSetupMode(ctx context.Context, mode string, updatedBy string) error
 }
