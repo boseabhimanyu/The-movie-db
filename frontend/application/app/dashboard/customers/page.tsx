@@ -293,7 +293,7 @@ export default function CustomersPage() {
     return params.toString();
   }, [page, limit, roleFilter, debouncedSearch, statusFilter]);
 
-  async function loadCustomers() {
+  async function loadCustomers(signal?: AbortSignal) {
     try {
       if (customers.length === 0) {
         setLoading(true);
@@ -301,7 +301,7 @@ export default function CustomersPage() {
         setPageLoading(true);
       }
 
-      const response = await api.get(`/customers?${queryString}`);
+      const response = await api.get(`/customers?${queryString}`, { signal });
 
       setCustomers(response.data.customers ?? []);
 
@@ -310,6 +310,10 @@ export default function CustomersPage() {
       setTotal(pagination?.total ?? 0);
       setTotalPages(pagination?.totalPages ?? 1);
     } catch (error) {
+      if (axios.isCancel(error)) {
+        return;
+      }
+
       showNotification(
         getErrorMessage(
           error,
@@ -318,13 +322,21 @@ export default function CustomersPage() {
         "error",
       );
     } finally {
-      setLoading(false);
-      setPageLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+        setPageLoading(false);
+      }
     }
   }
 
   useEffect(() => {
-    loadCustomers();
+    const controller = new AbortController();
+
+    loadCustomers(controller.signal);
+
+    return () => {
+      controller.abort();
+    };
   }, [queryString]);
 
   async function openCustomer(customerId: string) {
