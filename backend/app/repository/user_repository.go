@@ -8,6 +8,7 @@ import (
 )
 
 type CustomerListFilter struct {
+	Role   string
 	Status *bool
 	Search string
 	Skip   int64

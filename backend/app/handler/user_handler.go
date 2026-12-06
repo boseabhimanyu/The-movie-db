@@ -246,7 +246,8 @@ func (h *UserHandler) ListCustomers(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, apperrors.ErrInvalidPage),
-			errors.Is(err, apperrors.ErrInvalidLimit):
+			errors.Is(err, apperrors.ErrInvalidLimit),
+			errors.Is(err, apperrors.ErrInvalidUserRole):
 			c.JSON(http.StatusBadRequest, gin.H{
 				"error": err.Error(),
 			})
@@ -266,7 +267,7 @@ func (h *UserHandler) ListCustomers(c *gin.Context) {
 func (h *UserHandler) GetCustomerByID(c *gin.Context) {
 	customerID := c.Param("id")
 
-	user, err := h.userService.GetCustomerByID(
+	user, err := h.userService.GetByID(
 		c.Request.Context(),
 		customerID,
 	)
@@ -279,17 +280,12 @@ func (h *UserHandler) GetCustomerByID(c *gin.Context) {
 
 		case errors.Is(err, apperrors.ErrUserNotFound):
 			c.JSON(http.StatusNotFound, gin.H{
-				"error": "customer not found",
-			})
-
-		case errors.Is(err, apperrors.ErrInvalidUserRole):
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": "target user is not a customer",
+				"error": "user not found",
 			})
 
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "unable to fetch customer",
+				"error": "unable to fetch user",
 			})
 		}
 

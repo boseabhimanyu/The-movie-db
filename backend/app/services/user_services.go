@@ -560,9 +560,15 @@ func (s *UserService) ListCustomers(
 
 	search := strings.TrimSpace(query.Search)
 
+	role := strings.ToLower(strings.TrimSpace(query.Role))
+	if role != "" && role != string(models.RoleCustomer) && role != string(models.RoleAdmin) {
+		return nil, apperrors.ErrInvalidUserRole
+	}
+
 	customers, total, err := s.userRepository.ListCustomers(
 		ctx,
 		repository.CustomerListFilter{
+			Role:   role,
 			Status: query.Status,
 			Search: search,
 			Skip:   int64(page-1) * int64(limit),

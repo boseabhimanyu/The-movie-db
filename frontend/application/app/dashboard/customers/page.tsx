@@ -67,10 +67,7 @@ const emptyCustomerForm: CustomerForm = {
   bio: "",
 };
 
-function getErrorMessage(
-  error: unknown,
-   fallback: string,
-  ) {
+function getErrorMessage(error: unknown, fallback: string) {
   if (axios.isAxiosError(error)) {
     return (
       error.response?.data?.error ??
@@ -152,27 +149,30 @@ function CustomerField({
   onChange,
   type = "text",
   required = false,
+  disabled = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   type?: string;
   required?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-xs font-medium text-zinc-600">
         {label}
 
-        {required && <span className="ml-1 text-red-500">*</span>}
+        {required && !disabled && <span className="ml-1 text-red-500">*</span>}
       </span>
 
       <input
         type={type}
         value={value}
         required={required}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3.5 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/70"
+        className="h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3.5 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/70 disabled:cursor-not-allowed disabled:opacity-70"
       />
     </label>
   );
@@ -181,10 +181,33 @@ function CustomerField({
 export default function CustomersPage() {
   const { showNotification } = useNotification();
 
+  const [roleFilter, setRoleFilter] = useState<"customer" | "admin">("customer");
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageLoading, setPageLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  useEffect(() => {
+    const trimmed = search.trim();
+
+    if (trimmed === "") {
+      setDebouncedSearch("");
+      return;
+    }
+
+    if (trimmed.length < 2) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(trimmed);
+      setPage(1);
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const [statusFilter, setStatusFilter] = useState<"all" | "true" | "false">(
     "all",
   );
@@ -223,6 +246,9 @@ export default function CustomersPage() {
   const [countries, setCountries] = useState<CountryOption[]>([]);
   const [countriesLoading, setCountriesLoading] = useState(false);
 
+  const isAdminTab = roleFilter === "admin";
+  const isSelectedAdmin = selectedCustomer?.role === "admin";
+
   useEffect(() => {
     let active = true;
 
@@ -254,17 +280,18 @@ export default function CustomersPage() {
 
     params.set("page", String(page));
     params.set("limit", String(limit));
+    params.set("role", roleFilter);
 
     if (statusFilter !== "all") {
       params.set("status", statusFilter);
     }
 
-    if (search.trim()) {
-      params.set("search", search.trim());
+    if (debouncedSearch) {
+      params.set("search", debouncedSearch);
     }
 
     return params.toString();
-  }, [page, limit, search, statusFilter]);
+  }, [page, limit, roleFilter, debouncedSearch, statusFilter]);
 
   async function loadCustomers() {
     try {
@@ -284,7 +311,10 @@ export default function CustomersPage() {
       setTotalPages(pagination?.totalPages ?? 1);
     } catch (error) {
       showNotification(
-        getErrorMessage(error, "Unable to load customers"),
+        getErrorMessage(
+          error,
+          isAdminTab ? "Unable to load admins" : "Unable to load customers",
+        ),
         "error",
       );
     } finally {
@@ -310,7 +340,7 @@ export default function CustomersPage() {
       setCustomerForm(customerToForm(customer));
     } catch (error) {
       showNotification(
-        getErrorMessage(error, "Unable to load customer details"),
+        getErrorMessage(error, "Unable to load account details"),
         "error",
       );
     } finally {
@@ -327,7 +357,7 @@ export default function CustomersPage() {
   async function handleUpdateDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!selectedCustomerId) {
+    if (!selectedCustomerId || isSelectedAdmin) {
       return;
     }
 
@@ -367,7 +397,7 @@ export default function CustomersPage() {
   async function handlePasswordUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!selectedCustomerId) {
+    if (!selectedCustomerId || isSelectedAdmin) {
       return;
     }
 
@@ -398,7 +428,7 @@ export default function CustomersPage() {
   }
 
   async function handleStatusChange() {
-    if (!selectedCustomer) {
+    if (!selectedCustomer || isSelectedAdmin) {
       return;
     }
 
@@ -449,7 +479,7 @@ export default function CustomersPage() {
   }
 
   async function handleTwoFactorReset() {
-    if (!selectedCustomer) {
+    if (!selectedCustomer || isSelectedAdmin) {
       return;
     }
 
@@ -549,19 +579,56 @@ export default function CustomersPage() {
     }));
   }
 
+  function switchRoleFilter(nextRole: "customer" | "admin") {
+    if (nextRole === roleFilter) return;
+    setRoleFilter(nextRole);
+    setPage(1);
+    setCustomers([]);
+  }
+
   const firstItem = total === 0 ? 0 : (page - 1) * limit + 1;
   const lastItem = Math.min(page * limit, total);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
-          Customers
-        </h1>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
+            {isAdminTab ? "Admins" : "Customers"}
+          </h1>
 
-        <p className="mt-1 text-sm text-zinc-600">
-          Manage customer accounts
-        </p>
+          <p className="mt-1 text-sm text-zinc-600">
+            {isAdminTab
+              ? "View administrator accounts"
+              : "Manage customer accounts"}
+          </p>
+        </div>
+
+        <div className="inline-flex self-start rounded-xl border border-white/70 bg-white/50 p-1 backdrop-blur-xl">
+          <button
+            type="button"
+            onClick={() => switchRoleFilter("customer")}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+              roleFilter === "customer"
+                ? "bg-zinc-900 text-white shadow-sm"
+                : "text-zinc-600 hover:text-zinc-900"
+            }`}
+          >
+            Customers
+          </button>
+
+          <button
+            type="button"
+            onClick={() => switchRoleFilter("admin")}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+              roleFilter === "admin"
+                ? "bg-zinc-900 text-white shadow-sm"
+                : "text-zinc-600 hover:text-zinc-900"
+            }`}
+          >
+            Admins
+          </button>
+        </div>
       </div>
 
       <section className="glass rounded-3xl p-5 sm:p-6">
@@ -571,10 +638,17 @@ export default function CustomersPage() {
               type="search"
               value={search}
               onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
+                const nextValue = event.target.value;
+                setSearch(nextValue);
+                if (nextValue.trim() === "") {
+                  setPage(1);
+                }
               }}
-              placeholder="Search customers..."
+              placeholder={
+                isAdminTab
+                  ? "Search admins (min 2 chars)..."
+                  : "Search customers (min 2 chars)..."
+              }
               className="h-11 min-w-0 flex-1 rounded-xl border border-white/70 bg-white/60 px-4 text-sm text-zinc-900 outline-none backdrop-blur-xl placeholder:text-zinc-500 focus:border-white focus:ring-2 focus:ring-white/70"
             />
 
@@ -594,20 +668,24 @@ export default function CustomersPage() {
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowAddCustomer(true)}
-            className="h-11 rounded-xl bg-zinc-900 px-5 text-sm font-medium text-white shadow-lg shadow-black/10 transition hover:bg-zinc-800"
-          >
-            + Add customer
-          </button>
+          {!isAdminTab && (
+            <button
+              type="button"
+              onClick={() => setShowAddCustomer(true)}
+              className="h-11 rounded-xl bg-zinc-900 px-5 text-sm font-medium text-white shadow-lg shadow-black/10 transition hover:bg-zinc-800"
+            >
+              + Add customer
+            </button>
+          )}
         </div>
 
         <div className="mt-5 overflow-x-auto">
           <table className="w-full min-w-[760px] border-collapse">
             <thead>
               <tr className="border-b border-white/60 text-left text-xs font-medium uppercase tracking-wide text-zinc-500">
-                <th className="px-4 py-3">Customer</th>
+                <th className="px-4 py-3">
+                  {isAdminTab ? "Admin" : "Customer"}
+                </th>
                 <th className="px-4 py-3">Username</th>
                 <th className="px-4 py-3">Email</th>
                 <th className="px-4 py-3">Status</th>
@@ -622,7 +700,7 @@ export default function CustomersPage() {
                     colSpan={5}
                     className="px-4 py-10 text-center text-sm text-zinc-500"
                   >
-                    Loading customers...
+                    {isAdminTab ? "Loading admins..." : "Loading customers..."}
                   </td>
                 </tr>
               ) : customers.length === 0 ? (
@@ -631,7 +709,7 @@ export default function CustomersPage() {
                     colSpan={5}
                     className="px-4 py-10 text-center text-sm text-zinc-500"
                   >
-                    No customers found.
+                    {isAdminTab ? "No admins found." : "No customers found."}
                   </td>
                 </tr>
               ) : (
@@ -656,9 +734,16 @@ export default function CustomersPage() {
                             size="sm"
                             className="h-9 w-9 shrink-0 border-white/70"
                           />
-                          <span className="font-medium text-zinc-900">
-                            {fullName}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-zinc-900">
+                              {fullName}
+                            </span>
+                            {customer.role === "admin" && (
+                              <span className="inline-flex rounded-full border border-indigo-200/80 bg-indigo-50/70 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                                Admin
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </td>
 
@@ -850,9 +935,16 @@ export default function CustomersPage() {
                 )}
 
                 <div>
-                  <h2 className="text-lg font-semibold text-zinc-900">
-                    Customer details
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-semibold text-zinc-900">
+                      {isSelectedAdmin ? "Admin details" : "Customer details"}
+                    </h2>
+                    {isSelectedAdmin && (
+                      <span className="inline-flex rounded-full border border-indigo-200/80 bg-indigo-50/70 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
+                        Admin · View only
+                      </span>
+                    )}
+                  </div>
 
                   {selectedCustomer && (
                     <p className="mt-0.5 text-sm text-zinc-600">
@@ -867,7 +959,7 @@ export default function CustomersPage() {
                 type="button"
                 onClick={closeCustomer}
                 className="rounded-xl px-3 py-2 text-lg text-zinc-500 transition hover:bg-white/60 hover:text-zinc-900"
-                aria-label="Close customer details"
+                aria-label="Close account details"
               >
                 ×
               </button>
@@ -876,11 +968,11 @@ export default function CustomersPage() {
             <div className="overflow-y-auto p-5 sm:p-6">
               {customerLoading ? (
                 <div className="py-16 text-center text-sm text-zinc-500">
-                  Loading customer details...
+                  Loading account details...
                 </div>
               ) : !selectedCustomer ? (
                 <div className="py-16 text-center text-sm text-zinc-500">
-                  Customer details could not be loaded.
+                  Account details could not be loaded.
                 </div>
               ) : (
                 <div className="space-y-6">
@@ -896,6 +988,7 @@ export default function CustomersPage() {
                       <CustomerField
                         label="First name"
                         value={customerForm.firstName}
+                        disabled={isSelectedAdmin}
                         onChange={(value) =>
                           updateCustomerForm("firstName", value)
                         }
@@ -904,6 +997,7 @@ export default function CustomersPage() {
                       <CustomerField
                         label="Last name"
                         value={customerForm.lastName}
+                        disabled={isSelectedAdmin}
                         onChange={(value) =>
                           updateCustomerForm("lastName", value)
                         }
@@ -912,6 +1006,7 @@ export default function CustomersPage() {
                       <CustomerField
                         label="Username"
                         value={customerForm.username}
+                        disabled={isSelectedAdmin}
                         onChange={(value) =>
                           updateCustomerForm("username", value)
                         }
@@ -921,6 +1016,7 @@ export default function CustomersPage() {
                         label="Email"
                         type="email"
                         value={customerForm.email}
+                        disabled={isSelectedAdmin}
                         onChange={(value) =>
                           updateCustomerForm("email", value)
                         }
@@ -929,6 +1025,7 @@ export default function CustomersPage() {
                       <CustomerField
                         label="Phone"
                         value={customerForm.phone}
+                        disabled={isSelectedAdmin}
                         onChange={(value) =>
                           updateCustomerForm("phone", value)
                         }
@@ -938,6 +1035,7 @@ export default function CustomersPage() {
                         label="Date of birth"
                         type="date"
                         value={customerForm.dateOfBirth}
+                        disabled={isSelectedAdmin}
                         onChange={(value) =>
                           updateCustomerForm("dateOfBirth", value)
                         }
@@ -950,10 +1048,11 @@ export default function CustomersPage() {
 
                         <select
                           value={customerForm.gender}
+                          disabled={isSelectedAdmin}
                           onChange={(event) =>
                             updateCustomerForm("gender", event.target.value)
                           }
-                          className="h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3.5 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/70"
+                          className="h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3.5 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/70 disabled:cursor-not-allowed disabled:opacity-70"
                         >
                           {GENDER_OPTIONS.map((opt) => (
                             <option key={opt.value || "unset"} value={opt.value}>
@@ -970,11 +1069,11 @@ export default function CustomersPage() {
 
                         <select
                           value={customerForm.country}
-                          disabled={countriesLoading}
+                          disabled={countriesLoading || isSelectedAdmin}
                           onChange={(event) =>
                             updateCustomerForm("country", event.target.value)
                           }
-                          className="h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3.5 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/70 disabled:opacity-60"
+                          className="h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3.5 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/70 disabled:cursor-not-allowed disabled:opacity-70"
                         >
                           <option value="">
                             {countriesLoading
@@ -1013,24 +1112,27 @@ export default function CustomersPage() {
                           id="admin-customer-bio"
                           rows={4}
                           maxLength={MAX_BIO_LENGTH}
+                          disabled={isSelectedAdmin}
                           value={customerForm.bio}
                           onChange={(event) =>
                             updateCustomerForm("bio", event.target.value)
                           }
-                          className="w-full rounded-xl border border-white/70 bg-white/60 px-3.5 py-2.5 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/70"
+                          className="w-full rounded-xl border border-white/70 bg-white/60 px-3.5 py-2.5 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/70 disabled:cursor-not-allowed disabled:opacity-70"
                         />
                       </div>
                     </div>
 
-                    <div className="mt-5 flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={detailsSaving}
-                        className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {detailsSaving ? "Saving..." : "Update details"}
-                      </button>
-                    </div>
+                    {!isSelectedAdmin && (
+                      <div className="mt-5 flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={detailsSaving}
+                          className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {detailsSaving ? "Saving..." : "Update details"}
+                        </button>
+                      </div>
+                    )}
                   </form>
 
                   <section className="rounded-2xl border border-white/70 bg-white/40 p-5 backdrop-blur-xl">
@@ -1083,82 +1185,86 @@ export default function CustomersPage() {
                     </div>
                   </section>
 
-                  <form
-                    onSubmit={handlePasswordUpdate}
-                    className="rounded-2xl border border-white/70 bg-white/40 p-5 backdrop-blur-xl"
-                  >
-                    <h3 className="text-sm font-semibold text-zinc-900">
-                      Password
-                    </h3>
-
-                    <p className="mt-1 text-sm leading-6 text-zinc-600">
-                      Set a new password for this customer.
-                    </p>
-
-                    <div className="mt-4 max-w-md">
-                      <CustomerField
-                        label="New password"
-                        type="password"
-                        value={newPassword}
-                        required
-                        onChange={setNewPassword}
-                      />
-                    </div>
-
-                    <div className="mt-4">
-                      <button
-                        type="submit"
-                        disabled={passwordSaving}
-                        className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  {!isSelectedAdmin && (
+                    <>
+                      <form
+                        onSubmit={handlePasswordUpdate}
+                        className="rounded-2xl border border-white/70 bg-white/40 p-5 backdrop-blur-xl"
                       >
-                        {passwordSaving ? "Updating..." : "Update password"}
-                      </button>
-                    </div>
-                  </form>
+                        <h3 className="text-sm font-semibold text-zinc-900">
+                          Password
+                        </h3>
 
-                  <section className="rounded-2xl border border-white/70 bg-white/40 p-5 backdrop-blur-xl">
-                    <h3 className="text-sm font-semibold text-zinc-900">
-                      Account actions
-                    </h3>
+                        <p className="mt-1 text-sm leading-6 text-zinc-600">
+                          Set a new password for this customer.
+                        </p>
 
-                    <div className="mt-4 flex flex-wrap gap-3">
-                      <button
-                        type="button"
-                        onClick={handleStatusChange}
-                        disabled={statusSaving}
-                        className={
-                          selectedCustomer.status
-                            ? "rounded-xl border border-red-200/80 bg-red-50/70 px-4 py-2.5 text-sm font-medium text-red-700 transition hover:bg-red-100/80 disabled:opacity-50"
-                            : "rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-2.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100/80 disabled:opacity-50"
-                        }
-                      >
-                        {statusSaving
-                          ? "Updating..."
-                          : selectedCustomer.status
-                            ? "Disable account"
-                            : "Enable account"}
-                      </button>
+                        <div className="mt-4 max-w-md">
+                          <CustomerField
+                            label="New password"
+                            type="password"
+                            value={newPassword}
+                            required
+                            onChange={setNewPassword}
+                          />
+                        </div>
 
-                      <button
-                        type="button"
-                        onClick={handleTwoFactorReset}
-                        disabled={
-                          twoFactorResetting ||
-                          !selectedCustomer.twoFactorEnabled
-                        }
-                        className="rounded-xl border border-white/80 bg-white/60 px-4 py-2.5 text-sm font-medium text-zinc-800 transition hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {twoFactorResetting ? "Resetting..." : "Reset 2FA"}
-                      </button>
-                    </div>
+                        <div className="mt-4">
+                          <button
+                            type="submit"
+                            disabled={passwordSaving}
+                            className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {passwordSaving ? "Updating..." : "Update password"}
+                          </button>
+                        </div>
+                      </form>
 
-                    {!selectedCustomer.twoFactorEnabled && (
-                      <p className="mt-3 text-xs text-zinc-500">
-                        Two-factor authentication is already disabled for this
-                        customer.
-                      </p>
-                    )}
-                  </section>
+                      <section className="rounded-2xl border border-white/70 bg-white/40 p-5 backdrop-blur-xl">
+                        <h3 className="text-sm font-semibold text-zinc-900">
+                          Account actions
+                        </h3>
+
+                        <div className="mt-4 flex flex-wrap gap-3">
+                          <button
+                            type="button"
+                            onClick={handleStatusChange}
+                            disabled={statusSaving}
+                            className={
+                              selectedCustomer.status
+                                ? "rounded-xl border border-red-200/80 bg-red-50/70 px-4 py-2.5 text-sm font-medium text-red-700 transition hover:bg-red-100/80 disabled:opacity-50"
+                                : "rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-2.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100/80 disabled:opacity-50"
+                            }
+                          >
+                            {statusSaving
+                              ? "Updating..."
+                              : selectedCustomer.status
+                                ? "Disable account"
+                                : "Enable account"}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleTwoFactorReset}
+                            disabled={
+                              twoFactorResetting ||
+                              !selectedCustomer.twoFactorEnabled
+                            }
+                            className="rounded-xl border border-white/80 bg-white/60 px-4 py-2.5 text-sm font-medium text-zinc-800 transition hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {twoFactorResetting ? "Resetting..." : "Reset 2FA"}
+                          </button>
+                        </div>
+
+                        {!selectedCustomer.twoFactorEnabled && (
+                          <p className="mt-3 text-xs text-zinc-500">
+                            Two-factor authentication is already disabled for
+                            this customer.
+                          </p>
+                        )}
+                      </section>
+                    </>
+                  )}
                 </div>
               )}
             </div>

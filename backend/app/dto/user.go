@@ -30,6 +30,7 @@ type ChangeUserPasswordRequest struct {
 type ListCustomersQuery struct {
 	Page   int    `form:"page"`
 	Limit  int    `form:"limit"`
+	Role   string `form:"role"`
 	Status *bool  `form:"status"`
 	Search string `form:"search"`
 }

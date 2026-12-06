@@ -428,8 +428,17 @@ func (r *UserRepository) ListCustomers(
 	ctx, cancel := context.WithTimeout(ctx, databaseTimeout)
 	defer cancel()
 
-	filter := bson.M{
-		"role": models.RoleCustomer,
+	filter := bson.M{}
+
+	switch strings.ToLower(strings.TrimSpace(listFilter.Role)) {
+	case string(models.RoleAdmin):
+		filter["role"] = models.RoleAdmin
+	case "all":
+		// No role restriction — returns both admins and customers
+	case "", string(models.RoleCustomer):
+		filter["role"] = models.RoleCustomer
+	default:
+		filter["role"] = models.RoleCustomer
 	}
 
 	if listFilter.Status != nil {
