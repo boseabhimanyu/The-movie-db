@@ -67,13 +67,16 @@ type Config struct {
 	AuditLogsRetentionDays int
 
 	// Sreatming paltforms
-	StreamingAPIKey          string
-	StreamingAPIHost         string
-	StreamingCacheTTLHours   int
-	StreamingMonthlyQuotaCap int
-	StreamingDefaultCountry  string
-	AffiliateAmazonTag       string
-	AffiliateCuelinksPubID   string
+	StreamingAPIKey                 string
+	StreamingAPIHost                string
+	StreamingCacheTTLHours          int
+	StreamingMonthlyQuotaCap        int
+	StreamingDefaultCountry         string
+	AffiliateAmazonTag              string
+	AmazonCreatorsCredentialID      string
+	AmazonCreatorsCredentialSecret  string
+	AmazonCreatorsCredentialVersion string
+	AffiliateCuelinksPubID          string
 }
 
 func Load() (Config, error) {
@@ -476,6 +479,14 @@ func Load() (Config, error) {
 	}
 
 	affiliateAmazonTag := strings.TrimSpace(os.Getenv("AFFILIATE_AMAZON_TAG"))
+	amazonCreatorsCredentialID := strings.TrimSpace(os.Getenv("AMAZON_CREATORS_CREDENTIAL_ID"))
+	amazonCreatorsCredentialSecret := strings.TrimSpace(os.Getenv("AMAZON_CREATORS_CREDENTIAL_SECRET"))
+	amazonCreatorsCredentialVersion := strings.TrimSpace(os.Getenv("AMAZON_CREATORS_CREDENTIAL_VERSION"))
+
+	if amazonCreatorsCredentialVersion == "" {
+		amazonCreatorsCredentialVersion = "3.1"
+	}
+
 	affiliateCuelinksPubID := strings.TrimSpace(os.Getenv("AFFILIATE_CUELINKS_PUB_ID"))
 
 	config := Config{
@@ -522,6 +533,9 @@ func Load() (Config, error) {
 		StreamingMonthlyQuotaCap:         streamingMonthlyQuotaCap,
 		StreamingDefaultCountry:          streamingDefaultCountry,
 		AffiliateAmazonTag:               affiliateAmazonTag,
+		AmazonCreatorsCredentialID:       amazonCreatorsCredentialID,
+		AmazonCreatorsCredentialSecret:   amazonCreatorsCredentialSecret,
+		AmazonCreatorsCredentialVersion:  amazonCreatorsCredentialVersion,
 		AffiliateCuelinksPubID:           affiliateCuelinksPubID,
 	}
 

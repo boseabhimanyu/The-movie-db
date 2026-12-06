@@ -2,39 +2,51 @@ package services
 
 import (
 	"context"
-	"fmt"
-	"net/url"
-	"sort"
 	"strings"
-	"time"
 
 	"movie-app/apperrors"
 	"movie-app/config"
-	"movie-app/integrations/streaming"
 	"movie-app/models"
-	"movie-app/repository"
 )
 
+const (
+	StreamingRapidAPICuelinks = "cuelinks"
+	StreamingAmazon           = "amazonaffiliate"
+)
+
+type StreamingUsageReporter interface {
+	GetMonthlyUsage(ctx context.Context) (models.StreamingMonthlyUsage, error)
+}
+
 type StreamingService struct {
-	streamingRepo   repository.StreamingRepository
-	streamingClient *streaming.Client
+	setups          map[string]StreamingSetup
+	defaultSetupID  string
 	movieService    *MovieService
 	showService     *ShowService
+	settingsService *SettingsService
 	cfg             config.Config
 }
 
 func NewStreamingService(
-	streamingRepo repository.StreamingRepository,
-	streamingClient *streaming.Client,
 	movieService *MovieService,
 	showService *ShowService,
+	settingsService *SettingsService,
 	cfg config.Config,
+	setups ...StreamingSetup,
 ) *StreamingService {
+	setupMap := make(map[string]StreamingSetup, len(setups))
+	for _, setup := range setups {
+		if setup != nil {
+			setupMap[setup.ID()] = setup
+		}
+	}
+
 	return &StreamingService{
-		streamingRepo:   streamingRepo,
-		streamingClient: streamingClient,
+		setups:          setupMap,
+		defaultSetupID:  StreamingRapidAPICuelinks,
 		movieService:    movieService,
 		showService:     showService,
+		settingsService: settingsService,
 		cfg:             cfg,
 	}
 }
@@ -83,9 +95,16 @@ func (s *StreamingService) getAvailability(
 	countryCode string,
 ) (*models.StreamingAvailabilityResponse, error) {
 	country := s.normalizeCountry(countryCode)
-	now := time.Now().UTC()
 
-	resp := &models.StreamingAvailabilityResponse{
+	enabled := false
+	if s.settingsService != nil {
+		if val, err := s.settingsService.IsStreamingEnabled(ctx); err == nil {
+			enabled = val
+		}
+	}
+
+	emptyResp := &models.StreamingAvailabilityResponse{
+		Enabled:            enabled,
 		MediaType:          mediaType,
 		Slug:               slug,
 		TMDBID:             tmdbID,
@@ -96,97 +115,35 @@ func (s *StreamingService) getAvailability(
 		AvailableCountries: []string{},
 	}
 
-	if tmdbID <= 0 {
-		return resp, nil
+	// Switch 1: Master visibility off -> skip cache & provider calls completely
+	if !enabled || tmdbID <= 0 {
+		return emptyResp, nil
 	}
 
-	// 1. Check single global MongoDB document for (mediaType, tmdbID)
-	cached, err := s.streamingRepo.GetCached(ctx, mediaType, tmdbID)
-	if err == nil && cached != nil && cached.OptionsByCountry != nil {
-		// Fresh (< 14 days old): serve requested country immediately with zero API calls
-		if cached.ExpireAt.After(now) {
-			resp.Cached = true
-			resp.Verified = true
-			resp.AvailableCountries = extractAvailableCountries(cached.OptionsByCountry)
-			resp.Options = s.decorateAffiliateLinks(cached.OptionsByCountry[country])
-			return resp, nil
-		}
+	// Switch 2: Pick active setup strategy ("cuelinks", "amazonaffiliate", ...)
+	setup := s.resolveActiveSetup(ctx)
+	if setup == nil {
+		return emptyResp, nil
 	}
 
-	// Helper to serve stale cache gracefully whenever live refresh isn't possible
-	serveStaleFallback := func() (*models.StreamingAvailabilityResponse, error) {
-		if cached != nil && cached.OptionsByCountry != nil {
-			resp.Cached = true
-			resp.Verified = true
-			resp.AvailableCountries = extractAvailableCountries(cached.OptionsByCountry)
-			resp.Options = s.decorateAffiliateLinks(cached.OptionsByCountry[country])
-		}
-		return resp, nil
-	}
-
-	// 2. If API key is not configured, fall back to stale cache (or empty if never cached)
-	if !s.streamingClient.IsConfigured() {
-		return serveStaleFallback()
-	}
-
-	// 3. Enforce monthly quota safety cap before making 1 global API call
-	allowed, err := s.streamingRepo.TryConsumeQuota(ctx, s.cfg.StreamingMonthlyQuotaCap)
-	if err != nil || !allowed {
-		return serveStaleFallback()
-	}
-
-	// 4. Fetch all countries in a single API call
-	rawByCountry, err := s.streamingClient.GetAllCountriesByTMDB(ctx, mediaType, tmdbID)
+	resp, err := setup.GetAvailability(ctx, mediaType, tmdbID, slug, country)
 	if err != nil {
-		return serveStaleFallback()
+		return nil, err
 	}
-
-	providersByCountry := mapClientOptionsByCountry(rawByCountry)
-
-	// 5. Persist single global document and reset the 14-day freshness window
-	ttl := time.Duration(s.cfg.StreamingCacheTTLHours) * time.Hour
-	if ttl <= 0 {
-		ttl = 336 * time.Hour
+	if resp != nil {
+		resp.Enabled = enabled
 	}
-
-	_ = s.streamingRepo.UpsertCache(ctx, &models.StreamingAvailabilityCache{
-		MediaType:        mediaType,
-		TMDBID:           tmdbID,
-		Slug:             slug,
-		OptionsByCountry: providersByCountry,
-		ExpireAt:         now.Add(ttl),
-	})
-
-	resp.Verified = true
-	resp.AvailableCountries = extractAvailableCountries(providersByCountry)
-	resp.Options = s.decorateAffiliateLinks(providersByCountry[country])
 	return resp, nil
 }
 
-func mapClientOptionsByCountry(
-	rawByCountry map[string][]streaming.StreamingOption,
-) map[string][]models.StreamingProvider {
-	out := make(map[string][]models.StreamingProvider, len(rawByCountry))
-	for iso, rawOpts := range rawByCountry {
-		providers := make([]models.StreamingProvider, 0, len(rawOpts))
-		for _, opt := range rawOpts {
-			providers = append(providers, models.StreamingProvider{
-				ServiceID:   opt.ServiceID,
-				ServiceName: opt.ServiceName,
-				Type:        opt.Type,
-				Link:        opt.Link,
-				VideoLink:   opt.VideoLink,
-				Quality:     opt.Quality,
-				Price:       opt.Price,
-				Currency:    opt.Currency,
-				AddonName:   opt.AddonName,
-				LogoLight:   opt.LogoLight,
-				LogoDark:    opt.LogoDark,
-			})
+func (s *StreamingService) resolveActiveSetup(ctx context.Context) StreamingSetup {
+	mode := s.defaultSetupID
+	if s.settingsService != nil {
+		if val, err := s.settingsService.GetStreamingSetupMode(ctx); err == nil && val != "" {
+			mode = val
 		}
-		out[iso] = providers
 	}
-	return out
+	return s.setups[mode]
 }
 
 func (s *StreamingService) normalizeCountry(countryCode string) string {
@@ -213,149 +170,18 @@ func isValidISO2Country(code string) bool {
 	return code != "XX" && code != "T1"
 }
 
-// decorateAffiliateLinks applies Primary (Amazon tag) -> Secondary (Cuelinks) -> plain direct link
-// dynamically at read time so changing affiliate IDs in .env updates cached items immediately.
-func (s *StreamingService) decorateAffiliateLinks(
-	items []models.StreamingProvider,
-) []models.StreamingProvider {
-	if len(items) == 0 {
-		return []models.StreamingProvider{}
+func (s *StreamingService) GetMonthlyUsage(ctx context.Context) (models.StreamingMonthlyUsage, error) {
+	setup := s.resolveActiveSetup(ctx)
+	if setup == nil {
+		return models.StreamingMonthlyUsage{}, nil
 	}
 
-	out := make([]models.StreamingProvider, len(items))
-	for i, item := range items {
-		copyItem := item
-		copyItem.Link = s.buildOutboundLink(item.Link, item.ServiceID)
-		if item.VideoLink != "" {
-			copyItem.VideoLink = s.buildOutboundLink(item.VideoLink, item.ServiceID)
-		}
-		out[i] = copyItem
-	}
-	return out
-}
-
-func (s *StreamingService) buildOutboundLink(rawURL, serviceID string) string {
-	trimmed := strings.TrimSpace(rawURL)
-	if trimmed == "" {
-		return ""
+	reporter, ok := setup.(StreamingUsageReporter)
+	if !ok {
+		return models.StreamingMonthlyUsage{}, nil
 	}
 
-	parsed, err := url.Parse(trimmed)
-	if err != nil {
-		return trimmed
-	}
-
-	host := strings.ToLower(parsed.Hostname())
-	isAmazon := strings.EqualFold(serviceID, "prime") ||
-		strings.Contains(host, "amazon.") ||
-		strings.Contains(host, "primevideo.")
-
-	// 1. Primary: Direct Amazon Associate tag for Prime Video / Amazon links
-	if isAmazon && s.cfg.AffiliateAmazonTag != "" {
-		q := parsed.Query()
-		q.Set("tag", s.cfg.AffiliateAmazonTag)
-		parsed.RawQuery = q.Encode()
-		return parsed.String()
-	}
-
-	// 2. Secondary: Cuelinks universal affiliate redirect wrapper
-	if s.cfg.AffiliateCuelinksPubID != "" {
-		return fmt.Sprintf(
-			"https://linksredirect.com/?pub_id=%s&url=%s",
-			url.QueryEscape(s.cfg.AffiliateCuelinksPubID),
-			url.QueryEscape(trimmed),
-		)
-	}
-
-	// 3. Fallback: Clean unmodified deep link
-	return trimmed
+	return reporter.GetMonthlyUsage(ctx)
 }
 
 var _ = apperrors.ErrMediaNotFound
-
-type StreamingWarmResult struct {
-	RequestsUsed int `json:"requestsUsed"`
-	TitlesCached int `json:"titlesCached"`
-	MoviesCached int `json:"moviesCached"`
-	ShowsCached  int `json:"showsCached"`
-}
-
-// WarmPopularCache pre-populates MongoDB with the top popular movies and shows
-// globally across all countries using batch search (20 titles per 1 API call).
-func (s *StreamingService) WarmPopularCache(
-	ctx context.Context,
-	pagesPerType int, // e.g., 2 => 40 movies + 40 shows = 80 titles in 4 requests
-) (*StreamingWarmResult, error) {
-	if !s.streamingClient.IsConfigured() {
-		return nil, fmt.Errorf("streaming API key not configured")
-	}
-
-	if pagesPerType < 1 {
-		pagesPerType = 1
-	}
-	if pagesPerType > 5 {
-		pagesPerType = 5 // safety cap: max 10 requests total (100 movies + 100 shows)
-	}
-
-	ttl := time.Duration(s.cfg.StreamingCacheTTLHours) * time.Hour
-	if ttl <= 0 {
-		ttl = 336 * time.Hour
-	}
-
-	res := &StreamingWarmResult{}
-	now := time.Now().UTC()
-
-	for _, mediaType := range []string{"movie", "show"} {
-		cursor := ""
-		for p := 0; p < pagesPerType; p++ {
-			allowed, err := s.streamingRepo.TryConsumeQuota(ctx, s.cfg.StreamingMonthlyQuotaCap)
-			if err != nil || !allowed {
-				return res, nil
-			}
-
-			items, nextCursor, hasMore, err := s.streamingClient.SearchPopularBatch(ctx, mediaType, cursor)
-			if err != nil {
-				return res, err
-			}
-			res.RequestsUsed++
-
-			for _, item := range items {
-				err := s.streamingRepo.UpsertCache(ctx, &models.StreamingAvailabilityCache{
-					MediaType:        item.MediaType,
-					TMDBID:           item.TMDBID,
-					OptionsByCountry: mapClientOptionsByCountry(item.OptionsByCountry),
-					ExpireAt:         now.Add(ttl),
-				})
-				if err == nil {
-					res.TitlesCached++
-					if item.MediaType == "movie" {
-						res.MoviesCached++
-					} else {
-						res.ShowsCached++
-					}
-				}
-			}
-
-			if !hasMore || nextCursor == "" {
-				break
-			}
-			cursor = nextCursor
-		}
-	}
-
-	return res, nil
-}
-
-func extractAvailableCountries(byCountry map[string][]models.StreamingProvider) []string {
-	if len(byCountry) == 0 {
-		return []string{}
-	}
-	countries := make([]string, 0, len(byCountry))
-	for code, opts := range byCountry {
-		if len(opts) > 0 {
-			countries = append(countries, code)
-		}
-	}
-	sort.Strings(countries)
-	return countries
-}

@@ -1,7 +1,7 @@
 "use client";
 
 import axios from "axios";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Switch } from "@headlessui/react";
 import { Plus, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import api from "@/lib/api";
@@ -13,6 +13,15 @@ type MenuMaxDepth = {
   bottom: number;
 };
 
+type StreamingSetupMode = "cuelinks" | "amazonaffiliate";
+
+type StreamingMonthlyUsage = {
+  month: string;
+  used: number;
+  limit: number;
+  remaining: number;
+};
+
 type Settings = {
   registration_enabled: boolean;
   two_factor_enabled: boolean;
@@ -21,6 +30,8 @@ type Settings = {
   login_with_phone: boolean;
   unverified_max_reviews: number;
   daily_report_limit: number;
+  streaming_enabled: boolean;
+  streaming_setup_mode: StreamingSetupMode;
   menu_max_depth: MenuMaxDepth;
 };
 
@@ -39,6 +50,8 @@ const defaultSettings: Settings = {
   login_with_phone: false,
   unverified_max_reviews: 3,
   daily_report_limit: 10,
+  streaming_enabled: false,
+  streaming_setup_mode: "cuelinks",
   menu_max_depth: {
     top: 1,
     left: 1,
@@ -177,6 +190,10 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Streaming API monthly usage state
+  const [streamingUsage, setStreamingUsage] =
+    useState<StreamingMonthlyUsage | null>(null);
+
   // Word moderation state
   const [moderationWords, setModerationWords] = useState<ModerationWords>(
     defaultModerationWords,
@@ -187,11 +204,23 @@ export default function SettingsPage() {
   const [addingWords, setAddingWords] = useState(false);
   const [removingWordKey, setRemovingWordKey] = useState<string | null>(null);
 
+  const fetchStreamingUsage = useCallback(async () => {
+    try {
+      const res = await api.get<StreamingMonthlyUsage>("/admin/streaming/usage");
+      if (res.data) {
+        setStreamingUsage(res.data);
+      }
+    } catch {
+      // Keep existing usage state if background refresh fails
+    }
+  }, []);
+
   useEffect(() => {
     async function loadData() {
       const [settingsRes, moderationRes] = await Promise.allSettled([
         api.get<Settings>("/admin/settings"),
         api.get<ModerationWords>("/admin/moderation/words"),
+        fetchStreamingUsage(),
       ]);
 
       if (settingsRes.status === "fulfilled") {
@@ -199,6 +228,14 @@ export default function SettingsPage() {
         const loaded: Settings = {
           ...defaultSettings,
           ...data,
+          streaming_enabled:
+            typeof data?.streaming_enabled === "boolean"
+              ? data.streaming_enabled
+              : defaultSettings.streaming_enabled,
+          streaming_setup_mode:
+            data?.streaming_setup_mode === "amazonaffiliate"
+              ? "amazonaffiliate"
+              : "cuelinks",
           unverified_max_reviews:
             typeof data?.unverified_max_reviews === "number"
               ? data.unverified_max_reviews
@@ -236,7 +273,7 @@ export default function SettingsPage() {
     }
 
     loadData();
-  }, [showNotification]);
+  }, [fetchStreamingUsage, showNotification]);
 
   function updateSetting<K extends keyof Settings>(
     key: K,
@@ -288,6 +325,12 @@ export default function SettingsPage() {
 
   function handleCancel() {
     setSettings(originalSettings);
+    if (
+      originalSettings.streaming_enabled &&
+      originalSettings.streaming_setup_mode === "cuelinks"
+    ) {
+      void fetchStreamingUsage();
+    }
   }
 
   async function handleSave() {
@@ -315,6 +358,13 @@ export default function SettingsPage() {
 
       setSettings(updatedSettings);
       setOriginalSettings(updatedSettings);
+
+      if (
+        updatedSettings.streaming_enabled &&
+        updatedSettings.streaming_setup_mode === "cuelinks"
+      ) {
+        await fetchStreamingUsage();
+      }
 
       showNotification(
         response.data?.message ?? "Settings updated successfully.",
@@ -411,6 +461,14 @@ export default function SettingsPage() {
   const isReportPresetValue = REPORT_LIMIT_PRESETS.includes(
     settings.daily_report_limit,
   );
+
+  const usagePercentage =
+    streamingUsage && streamingUsage.limit > 0
+      ? Math.min(
+          100,
+          Math.round((streamingUsage.used / streamingUsage.limit) * 100),
+        )
+      : 0;
 
   return (
     <main className="p-4 sm:p-6 lg:p-8">
@@ -790,6 +848,91 @@ export default function SettingsPage() {
               </div>
             </div>
           )}
+        </section>
+
+        <section className="glass rounded-3xl p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold">Where to Watch</h2>
+
+            <p className="mt-1 text-sm text-zinc-600">
+              Show or hide streaming availability sections across movie and TV
+              show pages.
+            </p>
+          </div>
+
+          <div className="mt-5 space-y-4">
+           <ToggleRow
+  label="Streaming availability"
+  description="Display streaming, rental, and purchase providers on title pages."
+  enabled={settings.streaming_enabled}
+  onChange={(value) => updateSetting("streaming_enabled", value)}
+/>
+
+{settings.streaming_enabled && (
+  <label className="block pt-1">
+    <span className="text-sm font-medium text-zinc-800">
+      Active setup mode
+    </span>
+
+    <select
+      value={settings.streaming_setup_mode}
+      onChange={(event) =>
+        updateSetting(
+          "streaming_setup_mode",
+          event.target.value as StreamingSetupMode,
+        )
+      }
+      className="mt-2 h-11 w-full rounded-xl border border-white/70 bg-white/60 px-3 text-sm text-zinc-900 outline-none backdrop-blur-xl transition focus:border-white focus:ring-2 focus:ring-white/60 sm:max-w-md"
+    >
+      <option value="cuelinks">
+        Setup 1 — RapidAPI + Cuelinks
+      </option>
+      <option value="amazonaffiliate">
+        Setup 2 — Amazon Affiliate (Reserved)
+      </option>
+    </select>
+  </label>
+)}
+            {originalSettings.streaming_enabled &&
+  originalSettings.streaming_setup_mode === "cuelinks" &&
+  streamingUsage &&
+  streamingUsage.month !== "" && (
+    <div className="rounded-2xl border border-white/70 bg-white/40 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium text-zinc-800">
+          Monthly RapidAPI usage ({streamingUsage.month} UTC)
+        </span>
+        <span className="text-sm font-semibold text-zinc-900">
+          {streamingUsage.used}
+          {streamingUsage.limit > 0
+            ? ` / ${streamingUsage.limit}`
+            : ""}{" "}
+          calls
+        </span>
+      </div>
+
+      {streamingUsage.limit > 0 && (
+        <>
+          <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-200/80">
+            <div
+              className={`h-full rounded-full transition-all ${
+                usagePercentage >= 90
+                  ? "bg-red-500"
+                  : usagePercentage >= 70
+                    ? "bg-amber-500"
+                    : "bg-emerald-500"
+              }`}
+              style={{ width: `${usagePercentage}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-xs text-zinc-500">
+            {streamingUsage.remaining} requests remaining this month.
+          </p>
+        </>
+      )}
+    </div>
+  )}
+          </div>
         </section>
 
         <section className="glass rounded-3xl p-5 sm:p-6">

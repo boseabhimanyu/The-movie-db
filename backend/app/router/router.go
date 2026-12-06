@@ -3,6 +3,7 @@ package router
 import (
 	"movie-app/auth"
 	"movie-app/config"
+	"movie-app/integrations/amazon"
 	"movie-app/integrations/fanart"
 	"movie-app/integrations/streaming"
 	"movie-app/integrations/trakt"
@@ -226,13 +227,37 @@ func NewRouter(
 		movieRepository,
 		showRepository,
 	)
-	streamingService := services.NewStreamingService(
+
+	amazonClient := amazon.NewClient(amazon.Config{
+		CredentialID:      cfg.AmazonCreatorsCredentialID,
+		CredentialSecret:  cfg.AmazonCreatorsCredentialSecret,
+		CredentialVersion: cfg.AmazonCreatorsCredentialVersion,
+		PartnerTag:        cfg.AffiliateAmazonTag,
+	})
+
+	setupRapidAPICuelinks := services.NewSetupRapidAPICuelinks(
 		streamingRepository,
 		streamingClient,
+		cfg,
+	)
+
+	setupAmazonUS := services.NewSetupAmazonUS(
+		streamingRepository,
+		amazonClient,
 		movieService,
 		showService,
 		cfg,
 	)
+
+	streamingService := services.NewStreamingService(
+		movieService,
+		showService,
+		settingsService,
+		cfg,
+		setupRapidAPICuelinks,
+		setupAmazonUS,
+	)
+
 	streamingHandler := handler.NewStreamingHandler(streamingService, cfg.StreamingDefaultCountry)
 	bookmarkHandler := handler.NewBookmarkHandler(bookmarkService)
 	movieHandler := handler.NewMovieHandler(movieService)
@@ -536,6 +561,9 @@ func NewRouter(
 	admin.GET("/reports", reportHandler.ListAdminReports)
 	admin.GET("/reports/:id", reportHandler.GetAdminReport)
 	admin.PATCH("/reports/:id/status", reportHandler.ResolveReport)
+
+	// RapiApi api uasge
+	admin.GET("/streaming/usage", streamingHandler.GetMonthlyUsage)
 
 	// Admin pages
 	admin.POST("/pages", pageHandler.Create)

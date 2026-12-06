@@ -17,6 +17,7 @@ export interface StreamingOptionItem {
 }
 
 interface StreamingAvailabilityResponse {
+  enabled?: boolean;
   mediaType: "movie" | "show";
   title?: string;
   country: string;
@@ -171,6 +172,11 @@ export default function WhereToWatch({
         </div>
       </div>
     );
+  }
+
+  // Switch 1: Master visibility disabled from admin settings
+  if (!loading && data?.enabled === false) {
+    return null;
   }
 
   // Hide completely when unverified/unavailable and no country override was chosen

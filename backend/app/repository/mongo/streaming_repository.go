@@ -134,3 +134,33 @@ func (r *StreamingRepository) TryConsumeQuota(
 
 	return res.ModifiedCount > 0, nil
 }
+
+func (r *StreamingRepository) GetMonthlyUsage(
+	ctx context.Context,
+	monthlyCap int,
+) (models.StreamingMonthlyUsage, error) {
+	now := time.Now().UTC()
+	month := now.Format("2006-01")
+	monthKey := "streaming_api:" + month
+
+	var doc struct {
+		Count int `bson:"count"`
+	}
+
+	err := r.quotaCol.FindOne(ctx, bson.M{"_id": monthKey}).Decode(&doc)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return models.StreamingMonthlyUsage{}, err
+	}
+
+	remaining := 0
+	if monthlyCap > 0 && monthlyCap > doc.Count {
+		remaining = monthlyCap - doc.Count
+	}
+
+	return models.StreamingMonthlyUsage{
+		Month:     month,
+		Used:      doc.Count,
+		Limit:     monthlyCap,
+		Remaining: remaining,
+	}, nil
+}
