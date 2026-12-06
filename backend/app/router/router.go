@@ -388,6 +388,12 @@ func NewRouter(
 		)
 
 		authRoutes.POST(
+			"/google",
+			loginLimiter.Middleware(middleware.RateLimitKeyByIP),
+			authHandler.GoogleLogin,
+		)
+
+		authRoutes.POST(
 			"/login",
 			loginLimiter.Middleware(middleware.RateLimitKeyByIP),
 			authHandler.Login,

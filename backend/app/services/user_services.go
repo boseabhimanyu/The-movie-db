@@ -58,7 +58,12 @@ func (s *UserService) GetMe(
 	ctx context.Context,
 	userID string,
 ) (*models.User, error) {
-	return s.userRepository.FindByID(ctx, userID)
+	user, err := s.userRepository.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	user.PopulateAuthFlags()
+	return user, nil
 }
 
 // GetByID returns a user by ID.
@@ -66,10 +71,15 @@ func (s *UserService) GetByID(
 	ctx context.Context,
 	userID string,
 ) (*models.User, error) {
-	return s.userRepository.FindByID(
+	user, err := s.userRepository.FindByID(
 		ctx,
 		userID,
 	)
+	if err != nil {
+		return nil, err
+	}
+	user.PopulateAuthFlags()
+	return user, nil
 }
 
 func (s *UserService) GetCustomerByID(
@@ -151,6 +161,10 @@ func (s *UserService) UpdateProfile(
 		email, err := validation.ValidateEmail(*req.Email, true)
 		if err != nil {
 			return nil, err
+		}
+
+		if email != currentUser.Email && strings.TrimSpace(currentUser.GoogleID) != "" {
+			return nil, apperrors.ErrEmailChangeNotAllowed
 		}
 
 		user.Email = email
@@ -282,6 +296,8 @@ func (s *UserService) UpdateProfile(
 	if err := s.userRepository.Update(ctx, &user); err != nil {
 		return nil, err
 	}
+
+	user.PopulateAuthFlags()
 
 	return &user, nil
 }

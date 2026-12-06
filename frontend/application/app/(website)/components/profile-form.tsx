@@ -10,7 +10,6 @@ import {
   Camera,
   Check,
   ExternalLink,
-  Eye,
   EyeOff,
   FileText,
   Globe,
@@ -79,6 +78,8 @@ function formatDateForInput(value?: string | null) {
 export default function ProfileFormRoot({ user }: ProfileFormProps) {
   const { showNotification } = useNotification();
   const { refreshAuth } = useAuth();
+
+  const isGoogleAccount = Boolean(user.isGoogleAccount);
 
   const [firstName, setFirstName] = useState(user.firstName ?? "");
   const [lastName, setLastName] = useState(user.lastName ?? "");
@@ -151,18 +152,23 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
       const apiDateOfBirth = formatDateForApi(dateOfBirth);
       const trimmedEmail = email.trim();
 
-      const response = await api.patch("/auth/me", {
+      const payload: Record<string, unknown> = {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         username: username.trim(),
-        email: trimmedEmail,
         phone: phone.trim(),
         gender: gender.trim(),
         dateOfBirth: apiDateOfBirth,
         country: country.trim(),
         bio: bio.trim(),
         isProfilePublic,
-      });
+      };
+
+      if (!isGoogleAccount) {
+        payload.email = trimmedEmail;
+      }
+
+      const response = await api.patch("/auth/me", payload);
 
       if (response.data?.user) {
         const updatedUser = response.data.user as User;
@@ -173,7 +179,10 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
         setSavedEmail(updatedUser.email ?? trimmedEmail);
         setEmailVerified(Boolean(updatedUser.emailVerified));
         setIsProfilePublic(Boolean(updatedUser.isProfilePublic));
-      } else if (trimmedEmail.toLowerCase() !== savedEmail.toLowerCase()) {
+      } else if (
+        !isGoogleAccount &&
+        trimmedEmail.toLowerCase() !== savedEmail.toLowerCase()
+      ) {
         setSavedEmail(trimmedEmail);
         setEmailVerified(false);
         setVerificationSent(false);
@@ -239,6 +248,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
     countries.find((c) => c.code === country)?.name || country;
 
   const hasUnsavedEmailChange =
+    !isGoogleAccount &&
     email.trim().toLowerCase() !== savedEmail.trim().toLowerCase();
 
   return (
@@ -401,14 +411,14 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
               {user.username && (
                 <div className="mt-4 border-t border-white/10 pt-4">
                   <Link
-  href={`/users/${encodeURIComponent(user.username)}`}
-  target="_blank"
-  rel="noopener noreferrer"
-  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-amber-400/40 hover:bg-amber-400/10 hover:text-amber-300"
->
-  <span>View Public Profile</span>
-  <ExternalLink className="h-3.5 w-3.5" />
-</Link>
+                    href={`/users/${encodeURIComponent(user.username)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-amber-400/40 hover:bg-amber-400/10 hover:text-amber-300"
+                  >
+                    <span>View Public Profile</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
                 </div>
               )}
             </div>
@@ -425,20 +435,10 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                 >
                   <span className="inline-flex items-center gap-2.5">
                     <Bookmark className="h-4 w-4 text-amber-400" />
-                    Watchlist & Bookmarks
+                    Watchlist &amp; Bookmarks
                   </span>
                   <span className="text-zinc-500">→</span>
                 </Link>
-                {/* <Link
-                  href="/watched"
-                  className="flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.04] hover:text-white"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Eye className="h-4 w-4 text-amber-400" />
-                    Watched History
-                  </span>
-                  <span className="text-zinc-500">→</span>
-                </Link> */}
               </div>
             </div>
           </aside>
@@ -500,7 +500,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-300"
                     >
                       <FileText className="h-3.5 w-3.5 text-zinc-500" />
-                      About & Taste
+                      About &amp; Taste
                     </label>
                     <span
                       className={`text-xs font-medium ${
@@ -584,7 +584,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold text-white">
-                    Contact & Regional Preferences
+                    Contact &amp; Regional Preferences
                   </h2>
                   <p className="text-xs text-zinc-400">
                     Private account details and default discovery region.
@@ -595,7 +595,7 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
               <div className="grid gap-4 sm:grid-cols-2">
                 {/* Email Field + Verification Status / Action */}
                 <div className="flex flex-col gap-1.5 sm:col-span-2">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
                       htmlFor="email"
                       className="text-xs font-semibold text-zinc-300"
@@ -603,17 +603,26 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                       Email address
                     </label>
 
-                    {emailVerified && !hasUnsavedEmailChange ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                        <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
-                        Verified
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
-                        <AlertCircle className="h-3 w-3 text-amber-400" />
-                        Not Verified
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {isGoogleAccount && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-sky-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
+                          <Lock className="h-3 w-3 text-sky-400" />
+                          Managed by Google
+                        </span>
+                      )}
+
+                      {emailVerified && !hasUnsavedEmailChange ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                          <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
+                          Verified
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                          <AlertCircle className="h-3 w-3 text-amber-400" />
+                          Not Verified
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="relative">
@@ -627,12 +636,27 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
                       value={email}
                       autoComplete="email"
                       inputMode="email"
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-white/10 bg-zinc-950/90 pr-4 pl-10 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition hover:border-white/20 focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20 [color-scheme:dark]"
+                      readOnly={isGoogleAccount}
+                      disabled={isGoogleAccount}
+                      onChange={(e) => {
+                        if (!isGoogleAccount) setEmail(e.target.value);
+                      }}
+                      className={`h-11 w-full rounded-xl border border-white/10 pr-4 pl-10 text-sm outline-none transition [color-scheme:dark] ${
+                        isGoogleAccount
+                          ? "cursor-not-allowed bg-zinc-950/50 text-zinc-400"
+                          : "bg-zinc-950/90 text-zinc-100 placeholder-zinc-500 hover:border-white/20 focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
+                      }`}
                     />
                   </div>
 
-                  {!emailVerified && (
+                  {isGoogleAccount && (
+                    <p className="text-xs text-zinc-400">
+                      This email address is linked to your Google account and
+                      cannot be changed.
+                    </p>
+                  )}
+
+                  {!isGoogleAccount && !emailVerified && (
                     <div className="mt-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3.5 py-2.5">
                       <p className="text-xs text-zinc-300">
                         {hasUnsavedEmailChange ? (

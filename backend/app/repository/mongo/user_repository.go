@@ -59,6 +59,10 @@ func (r *UserRepository) Create(
 		user.Username,
 	)
 
+	user.GoogleID = strings.TrimSpace(
+		user.GoogleID,
+	)
+
 	_, err := r.collection.InsertOne(
 		ctx,
 		user,
@@ -86,6 +90,39 @@ func (r *UserRepository) FindByID(
 		ctx,
 		bson.M{
 			"_id": objectID,
+		},
+	).Decode(&user)
+
+	if err != nil {
+		if errors.Is(err, mongodriver.ErrNoDocuments) {
+			return nil, apperrors.ErrUserNotFound
+		}
+
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+// FindByGoogleID finds a user by their immutable Google subject ID.
+func (r *UserRepository) FindByGoogleID(
+	ctx context.Context,
+	googleID string,
+) (*models.User, error) {
+	ctx, cancel := context.WithTimeout(ctx, databaseTimeout)
+	defer cancel()
+
+	googleID = strings.TrimSpace(googleID)
+	if googleID == "" {
+		return nil, apperrors.ErrUserNotFound
+	}
+
+	var user models.User
+
+	err := r.collection.FindOne(
+		ctx,
+		bson.M{
+			"google_id": googleID,
 		},
 	).Decode(&user)
 

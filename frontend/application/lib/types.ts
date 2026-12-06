@@ -25,6 +25,8 @@ export type User = {
   avatar?: UserAvatar | null;
   emailVerified?: boolean;
   emailVerifiedAt?: string | null;
+  isGoogleAccount?: boolean;
+  hasPassword?: boolean;
 };
 
 export type PageVisibility = "public" | "registered";

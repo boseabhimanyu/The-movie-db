@@ -2,7 +2,8 @@
 
 import axios from "axios";
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import Script from "next/script";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Check,
@@ -35,7 +36,42 @@ type LoginResponse = {
   challengeToken?: string;
   backupCodesLow?: boolean;
   backupCodesRemaining?: number;
+  isNewUser?: boolean;
 };
+
+type GoogleCredentialResponse = {
+  credential?: string;
+};
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (config: {
+            client_id: string;
+            callback: (response: GoogleCredentialResponse) => void;
+            auto_select?: boolean;
+            cancel_on_tap_outside?: boolean;
+          }) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: {
+              theme?: "outline" | "filled_blue" | "filled_black";
+              size?: "large" | "medium" | "small";
+              text?: "signin_with" | "signup_with" | "continue_with" | "signin";
+              shape?: "rectangular" | "pill" | "circle" | "square";
+              width?: number;
+              logo_alignment?: "left" | "center";
+            },
+          ) => void;
+        };
+      };
+    };
+  }
+}
+
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? "";
 
 const TOTP_REGEX = /^\d{6}$/;
 const BACKUP_CODE_REGEX = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
@@ -85,7 +121,11 @@ export default function AuthPortal({
 
   // Shared request state
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [gisLoaded, setGisLoaded] = useState(false);
   const [error, setError] = useState("");
+
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
 
   const passwordConfirmationState =
     confirmPassword.length === 0
@@ -98,16 +138,7 @@ export default function AuthPortal({
     ? BACKUP_CODE_REGEX.test(twoFactorCode)
     : TOTP_REGEX.test(twoFactorCode);
 
-  function switchMode(nextMode: AuthMode) {
-    if (nextMode === "register" && !registrationEnabled) return;
-    setError("");
-    setBannerMessage("");
-    setChallengeToken("");
-    setTwoFactorCode("");
-    setMode(nextMode);
-  }
-
-  function finalizeSession(data: LoginResponse) {
+  const finalizeSession = useCallback((data: LoginResponse) => {
     if (data.backupCodesLow) {
       sessionStorage.setItem(
         "backupCodesLow",
@@ -116,7 +147,88 @@ export default function AuthPortal({
         }),
       );
     }
+    if (data.isNewUser) {
+      sessionStorage.setItem("isNewGoogleUser", "true");
+    }
     window.location.href = "/";
+  }, []);
+
+  const handleGoogleCredential = useCallback(
+    async (response: GoogleCredentialResponse) => {
+      const idToken = response.credential?.trim();
+      if (!idToken) {
+        setError("Google sign-in did not return a valid credential.");
+        return;
+      }
+
+      setError("");
+      setBannerMessage("");
+      setGoogleLoading(true);
+
+      try {
+        const res = await api.post<LoginResponse>("/auth/google", {
+          idToken,
+        });
+
+        const data = res.data;
+
+        if (data.twoFactorRequired === true && data.challengeToken) {
+          setChallengeToken(data.challengeToken);
+          setTwoFactorCode("");
+          setUseBackupCode(false);
+          return;
+        }
+
+        finalizeSession(data);
+      } catch (err) {
+        if (axios.isAxiosError(err)) {
+          setError(err.response?.data?.error ?? "Google sign-in failed");
+        } else {
+          setError("Unable to connect to the server");
+        }
+      } finally {
+        setGoogleLoading(false);
+      }
+    },
+    [finalizeSession],
+  );
+
+  // Render Google Identity Services button whenever GIS is ready and visible
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || challengeToken) return;
+
+    const googleId = window.google?.accounts?.id;
+    const container = googleButtonRef.current;
+
+    if (!googleId || !container) return;
+
+    googleId.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleCredential,
+      auto_select: false,
+      cancel_on_tap_outside: true,
+    });
+
+    container.innerHTML = "";
+    const buttonWidth = Math.min(container.offsetWidth || 380, 400);
+
+    googleId.renderButton(container, {
+      theme: "filled_black",
+      size: "large",
+      text: mode === "register" ? "signup_with" : "continue_with",
+      shape: "rectangular",
+      width: buttonWidth,
+      logo_alignment: "left",
+    });
+  }, [gisLoaded, mode, challengeToken, handleGoogleCredential]);
+
+  function switchMode(nextMode: AuthMode) {
+    if (nextMode === "register" && !registrationEnabled) return;
+    setError("");
+    setBannerMessage("");
+    setChallengeToken("");
+    setTwoFactorCode("");
+    setMode(nextMode);
   }
 
   function handleTwoFactorCodeChange(rawValue: string) {
@@ -244,9 +356,18 @@ export default function AuthPortal({
   }
 
   const isTwoFactorStep = Boolean(challengeToken);
+  const isBusy = loading || googleLoading;
 
   return (
     <div className="relative flex min-h-screen w-full bg-zinc-950 text-zinc-100 selection:bg-amber-400 selection:text-zinc-950">
+      {GOOGLE_CLIENT_ID && (
+        <Script
+          src="https://accounts.google.com/gsi/client"
+          strategy="afterInteractive"
+          onLoad={() => setGisLoaded(true)}
+        />
+      )}
+
       {/* Ambient background glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -top-40 -left-40 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl" />
@@ -471,7 +592,7 @@ export default function AuthPortal({
 
                 <button
                   type="submit"
-                  disabled={loading || !isTwoFactorFormatValid}
+                  disabled={isBusy || !isTwoFactorFormatValid}
                   className="h-12 w-full rounded-xl bg-amber-400 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-amber-500/15 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {loading ? "Verifying..." : "Verify & Continue"}
@@ -506,6 +627,32 @@ export default function AuthPortal({
                   feeds.
                 </p>
               </div>
+
+              {GOOGLE_CLIENT_ID && (
+                <div className="mb-6 space-y-5">
+                  <div className="relative flex min-h-[44px] w-full items-center justify-center">
+                    <div
+                      ref={googleButtonRef}
+                      className={`flex w-full justify-center overflow-hidden rounded-xl transition ${
+                        isBusy ? "pointer-events-none opacity-60" : ""
+                      }`}
+                    />
+                    {googleLoading && (
+                      <span className="absolute text-xs font-medium text-zinc-300">
+                        Signing in with Google...
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="relative flex items-center">
+                    <div className="flex-grow border-t border-white/10" />
+                    <span className="mx-3 shrink text-xs font-medium tracking-wider text-zinc-500 uppercase">
+                      or continue with credentials
+                    </span>
+                    <div className="flex-grow border-t border-white/10" />
+                  </div>
+                </div>
+              )}
 
               <form onSubmit={handleLoginSubmit} className="space-y-5">
                 <div className="space-y-2">
@@ -569,12 +716,12 @@ export default function AuthPortal({
                         <Eye className="h-4 w-4" />
                       )}
                     </button>
-                  </div>  
+                  </div>
                 </div>
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={isBusy}
                   className="mt-2 h-12 w-full rounded-xl bg-amber-400 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-amber-500/15 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {loading ? "Signing in..." : "Sign in"}
@@ -606,6 +753,32 @@ export default function AuthPortal({
                   your feed.
                 </p>
               </div>
+
+              {GOOGLE_CLIENT_ID && (
+                <div className="mb-6 space-y-5">
+                  <div className="relative flex min-h-[44px] w-full items-center justify-center">
+                    <div
+                      ref={googleButtonRef}
+                      className={`flex w-full justify-center overflow-hidden rounded-xl transition ${
+                        isBusy ? "pointer-events-none opacity-60" : ""
+                      }`}
+                    />
+                    {googleLoading && (
+                      <span className="absolute text-xs font-medium text-zinc-300">
+                        Creating account with Google...
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="relative flex items-center">
+                    <div className="flex-grow border-t border-white/10" />
+                    <span className="mx-3 shrink text-xs font-medium tracking-wider text-zinc-500 uppercase">
+                      or register with email
+                    </span>
+                    <div className="flex-grow border-t border-white/10" />
+                  </div>
+                </div>
+              )}
 
               <form onSubmit={handleRegisterSubmit} className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -707,7 +880,7 @@ export default function AuthPortal({
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={isBusy}
                   className="mt-2 h-12 w-full rounded-xl bg-amber-400 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-amber-500/15 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {loading ? "Creating account..." : "Create account"}

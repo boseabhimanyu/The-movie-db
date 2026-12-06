@@ -38,6 +38,7 @@ type LoginResult struct {
 
 	BackupCodesRemaining int
 	BackupCodesLow       bool
+	IsNewUser            bool `json:"isNewUser,omitempty"`
 }
 
 type RefreshResult struct {
@@ -71,4 +72,8 @@ type ResetPasswordRequest struct {
 	Token       string `json:"token" binding:"required"`
 	NewPassword string `json:"newPassword" binding:"required"`
 	Code        string `json:"code"`
+}
+
+type GoogleLoginRequest struct {
+	IDToken string `json:"idToken" binding:"required"`
 }

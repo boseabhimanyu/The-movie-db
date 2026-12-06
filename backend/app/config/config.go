@@ -77,6 +77,9 @@ type Config struct {
 	AmazonCreatorsCredentialSecret  string
 	AmazonCreatorsCredentialVersion string
 	AffiliateCuelinksPubID          string
+
+	// Google OAuth
+	GoogleClientID string
 }
 
 func Load() (Config, error) {
@@ -487,6 +490,10 @@ func Load() (Config, error) {
 		amazonCreatorsCredentialVersion = "3.1"
 	}
 
+	googleClientID := strings.TrimSpace(
+		os.Getenv("GOOGLE_CLIENT_ID"),
+	)
+
 	affiliateCuelinksPubID := strings.TrimSpace(os.Getenv("AFFILIATE_CUELINKS_PUB_ID"))
 
 	config := Config{
@@ -537,6 +544,7 @@ func Load() (Config, error) {
 		AmazonCreatorsCredentialSecret:   amazonCreatorsCredentialSecret,
 		AmazonCreatorsCredentialVersion:  amazonCreatorsCredentialVersion,
 		AffiliateCuelinksPubID:           affiliateCuelinksPubID,
+		GoogleClientID:                   googleClientID,
 	}
 
 	if err := config.Validate(); err != nil {

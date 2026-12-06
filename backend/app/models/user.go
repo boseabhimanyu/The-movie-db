@@ -1,6 +1,7 @@
 package models
 
 import (
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -31,6 +32,10 @@ type User struct {
 	Avatar          *UserAvatar `bson:"avatar,omitempty" json:"avatar,omitempty"`
 
 	PasswordHash string `bson:"password_hash" json:"-"`
+	GoogleID     string `bson:"google_id,omitempty" json:"-"`
+
+	IsGoogleAccount bool `bson:"-" json:"isGoogleAccount"`
+	HasPassword     bool `bson:"-" json:"hasPassword"`
 
 	CreatedAt   time.Time  `bson:"created_at" json:"createdAt"`
 	UpdatedAt   time.Time  `bson:"updated_at" json:"updatedAt"`
@@ -44,6 +49,14 @@ type User struct {
 
 	EmailVerified   bool       `bson:"email_verified" json:"emailVerified"`
 	EmailVerifiedAt *time.Time `bson:"email_verified_at" json:"emailVerifiedAt"`
+}
+
+func (u *User) PopulateAuthFlags() {
+	if u == nil {
+		return
+	}
+	u.IsGoogleAccount = strings.TrimSpace(u.GoogleID) != ""
+	u.HasPassword = strings.TrimSpace(u.PasswordHash) != ""
 }
 
 func NewCustomerUser() User {

@@ -64,6 +64,13 @@ func EnsureUserIndexes(
 					}},
 				}),
 		},
+		{
+			Keys: bson.D{{Key: "google_id", Value: 1}},
+			Options: options.Index().
+				SetUnique(true).
+				SetSparse(true).
+				SetName("idx_users_google_id_unique"),
+		},
 	}
 
 	_, err := collection.Indexes().CreateMany(ctx, indexes)
@@ -99,12 +106,16 @@ func EnsureRefreshTokenIndexes(
 				SetName("refresh_token_user_id"),
 		},
 		{
-			Keys: bson.D{
-				{Key: "expires_at", Value: 1},
-			},
+			Keys: bson.D{{Key: "google_id", Value: 1}},
 			Options: options.Index().
-				SetExpireAfterSeconds(0).
-				SetName("refresh_token_expiry"),
+				SetUnique(true).
+				SetName("idx_users_google_id_unique").
+				SetPartialFilterExpression(bson.D{
+					{Key: "google_id", Value: bson.D{
+						{Key: "$type", Value: "string"},
+						{Key: "$gt", Value: ""},
+					}},
+				}),
 		},
 	}
 

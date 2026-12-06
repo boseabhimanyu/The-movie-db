@@ -105,6 +105,11 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 				"error": "user not found",
 			})
 
+		case errors.Is(err, apperrors.ErrEmailChangeNotAllowed):
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": err.Error(),
+			})
+
 		case errors.Is(err, apperrors.ErrEmailAlreadyExists),
 			errors.Is(err, apperrors.ErrUsernameAlreadyExists),
 			errors.Is(err, apperrors.ErrPhoneAlreadyExists):
@@ -205,6 +210,11 @@ func (h *UserHandler) UpdateCustomer(c *gin.Context) {
 		case errors.Is(err, apperrors.ErrInvalidUserRole):
 			c.JSON(http.StatusBadRequest, gin.H{
 				"error": "target user is not a customer",
+			})
+
+		case errors.Is(err, apperrors.ErrEmailChangeNotAllowed):
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": err.Error(),
 			})
 
 		case errors.Is(err, apperrors.ErrEmailAlreadyExists),

@@ -19,6 +19,7 @@ type UserRepository interface {
 	Create(ctx context.Context, user *models.User) error
 
 	FindByID(ctx context.Context, id string) (*models.User, error)
+	FindByGoogleID(ctx context.Context, googleID string) (*models.User, error)
 	FindByAnyEmail(ctx context.Context, email string) (*models.User, error)
 	FindByUsername(ctx context.Context, username string) (*models.User, error)
 	FindByPhone(ctx context.Context, phone string) (*models.User, error)

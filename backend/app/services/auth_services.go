@@ -1,21 +1,25 @@
 package services
 
 import (
-	"movie-app/apperrors"
-	"movie-app/auth"
-	"movie-app/config"
-
-	"movie-app/dto"
-	"movie-app/models"
-	"movie-app/repository"
-
 	"context"
+	"crypto/rand"
 	"errors"
-	"movie-app/validation"
+	"fmt"
+	"math/big"
+	"regexp"
 	"strings"
 	"time"
 
+	"movie-app/apperrors"
+	"movie-app/auth"
+	"movie-app/config"
+	"movie-app/dto"
+	"movie-app/models"
+	"movie-app/repository"
+	"movie-app/validation"
+
 	"golang.org/x/crypto/bcrypt"
+	"google.golang.org/api/idtoken"
 )
 
 type AuthService struct {
@@ -45,8 +49,7 @@ func NewAuthService(
 	}
 }
 
-// RegisterCustomer creates a new customer account.
-
+// RegisterUser creates a new customer account.
 func (s *AuthService) RegisterUser(
 	ctx context.Context,
 	req *dto.RegisterRequest,
@@ -100,7 +103,6 @@ func (s *AuthService) RegisterUser(
 		return nil, err
 	}
 
-	// Checks primary email against both email and alternate-email fields.
 	existingUser, err := s.userRepository.FindByAnyEmail(ctx, email)
 	if err == nil && existingUser != nil {
 		return nil, apperrors.ErrEmailAlreadyExists
@@ -159,10 +161,12 @@ func (s *AuthService) RegisterUser(
 		}(user.ID.Hex())
 	}
 
+	user.PopulateAuthFlags()
+
 	return &user, nil
 }
 
-// ChangePassword changes a user's password.
+// ChangePassword changes or sets a user's password.
 func (s *AuthService) ChangePassword(
 	ctx context.Context,
 	userID string,
@@ -190,12 +194,14 @@ func (s *AuthService) ChangePassword(
 		return err
 	}
 
-	// Verify the user's current password.
-	if err := bcrypt.CompareHashAndPassword(
-		[]byte(user.PasswordHash),
-		[]byte(currentPassword),
-	); err != nil {
-		return apperrors.ErrInvalidPassword
+	// Verify current password only when the user already has one set.
+	if strings.TrimSpace(user.PasswordHash) != "" {
+		if err := bcrypt.CompareHashAndPassword(
+			[]byte(user.PasswordHash),
+			[]byte(currentPassword),
+		); err != nil {
+			return apperrors.ErrInvalidPassword
+		}
 	}
 
 	// Hash the new password.
@@ -265,6 +271,10 @@ func (s *AuthService) Login(
 		return nil, apperrors.ErrInvalidCredentials
 	}
 
+	if strings.TrimSpace(user.PasswordHash) == "" {
+		return nil, apperrors.ErrInvalidCredentials
+	}
+
 	if err := bcrypt.CompareHashAndPassword(
 		[]byte(user.PasswordHash),
 		[]byte(req.Password),
@@ -295,6 +305,8 @@ func (s *AuthService) Login(
 		if err != nil {
 			return nil, err
 		}
+
+		user.PopulateAuthFlags()
 
 		return &dto.LoginResult{
 			User:                 user,
@@ -345,6 +357,7 @@ func (s *AuthService) Login(
 	}
 
 	user.LastLoginAt = &now
+	user.PopulateAuthFlags()
 
 	return &dto.LoginResult{
 		User:                 user,
@@ -405,7 +418,6 @@ func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 		return apperrors.ErrInvalidRefreshToken
 	}
 
-	// Make sure the user still exists.
 	if _, err := s.userRepository.FindByID(ctx, claims.UserID); err != nil {
 		return apperrors.ErrInvalidRefreshToken
 	}
@@ -534,6 +546,7 @@ func (s *AuthService) VerifyTwoFactorLogin(
 	}
 
 	user.LastLoginAt = &now
+	user.PopulateAuthFlags()
 
 	return &dto.LoginResult{
 		User:                 user,
@@ -586,4 +599,247 @@ func (s *AuthService) getTOTPEncryptionService() (
 	return NewTOTPEncryptionService(
 		s.config.TOTPEncryptionKey,
 	)
+}
+
+func (s *AuthService) LoginWithGoogle(
+	ctx context.Context,
+	req *dto.GoogleLoginRequest,
+) (*dto.LoginResult, error) {
+	if strings.TrimSpace(s.config.GoogleClientID) == "" {
+		return nil, apperrors.ErrGoogleLoginDisabled
+	}
+
+	if req == nil || strings.TrimSpace(req.IDToken) == "" {
+		return nil, apperrors.ErrInvalidGoogleToken
+	}
+
+	payload, err := idtoken.Validate(
+		ctx,
+		strings.TrimSpace(req.IDToken),
+		s.config.GoogleClientID,
+	)
+	if err != nil {
+		return nil, apperrors.ErrInvalidGoogleToken
+	}
+
+	googleID := strings.TrimSpace(payload.Subject)
+	if googleID == "" {
+		return nil, apperrors.ErrInvalidGoogleToken
+	}
+
+	emailVerified, _ := payload.Claims["email_verified"].(bool)
+	if !emailVerified {
+		return nil, apperrors.ErrGoogleEmailNotVerified
+	}
+
+	rawEmail, _ := payload.Claims["email"].(string)
+	email, err := validation.ValidateEmail(rawEmail, true)
+	if err != nil {
+		return nil, apperrors.ErrInvalidGoogleToken
+	}
+
+	isNewUser := false
+
+	// 1. Check if this Google account already exists.
+	user, err := s.userRepository.FindByGoogleID(ctx, googleID)
+	if err != nil && !errors.Is(err, apperrors.ErrUserNotFound) {
+		return nil, err
+	}
+
+	if user != nil {
+		if user.Role != models.RoleCustomer {
+			return nil, apperrors.ErrGoogleAdminNotAllowed
+		}
+		if !user.Status {
+			return nil, apperrors.ErrInvalidCredentials
+		}
+	} else {
+		// 2. Never auto-link existing email/password accounts.
+		existingByEmail, err := s.userRepository.FindByAnyEmail(ctx, email)
+		if err != nil && !errors.Is(err, apperrors.ErrUserNotFound) {
+			return nil, err
+		}
+		if existingByEmail != nil {
+			return nil, apperrors.ErrGoogleAccountConflict
+		}
+
+		// 3. Respect registration toggle for brand-new users.
+		registrationEnabled, err := s.settingsService.IsRegistrationEnabled(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !registrationEnabled {
+			return nil, apperrors.ErrRegistrationDisabled
+		}
+
+		givenName, _ := payload.Claims["given_name"].(string)
+		familyName, _ := payload.Claims["family_name"].(string)
+		firstName, lastName := resolveGoogleNames(givenName, familyName, email)
+
+		username, err := s.generateUniqueGoogleUsername(ctx, email, firstName)
+		if err != nil {
+			return nil, err
+		}
+
+		now := time.Now().UTC()
+		newUser := models.NewCustomerUser()
+		newUser.FirstName = firstName
+		newUser.LastName = lastName
+		newUser.Username = username
+		newUser.Email = email
+		newUser.GoogleID = googleID
+		newUser.EmailVerified = true
+		newUser.EmailVerifiedAt = &now
+
+		if err := s.userRepository.Create(ctx, &newUser); err != nil {
+			return nil, err
+		}
+
+		user = &newUser
+		isNewUser = true
+	}
+
+	// 4. Handle 2FA if the user later enabled it.
+	backupCodesRemaining := 0
+	backupCodesLow := false
+
+	if user.TwoFactorEnabled {
+		backupCodesRemaining = len(user.BackupCodeHashes)
+		backupCodesLow = backupCodesRemaining <= s.config.BackupCodeLowThreshold
+	}
+
+	twoFactorEnabled, err := s.settingsService.IsTwoFactorEnabled(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if twoFactorEnabled && user.TwoFactorEnabled {
+		challengeToken, err := auth.GenerateTwoFactorChallenge(
+			user.ID.Hex(),
+			s.config.JWTSecret,
+			5,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		user.PopulateAuthFlags()
+
+		return &dto.LoginResult{
+			User:                 user,
+			TwoFactorRequired:    true,
+			ChallengeToken:       challengeToken,
+			BackupCodesRemaining: backupCodesRemaining,
+			BackupCodesLow:       backupCodesLow,
+		}, nil
+	}
+
+	// 5. Issue access + refresh tokens.
+	accessToken, err := auth.GenerateToken(
+		user.ID.Hex(),
+		string(user.Role),
+		s.config.JWTSecret,
+		s.config.JWTExpiryHours,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	refreshToken, refreshExpiry, err := auth.GenerateRefreshToken(
+		user.ID.Hex(),
+		s.config.JWTSecret,
+		s.config.RefreshTokenExpiryDays,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	refreshTokenModel := &models.RefreshToken{
+		UserID:    user.ID,
+		TokenHash: auth.HashRefreshToken(refreshToken),
+		ExpiresAt: refreshExpiry,
+	}
+
+	if err := s.refreshTokenRepository.Create(ctx, refreshTokenModel); err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	if err := s.userRepository.UpdateLastLoginAt(ctx, user.ID.Hex(), now); err != nil {
+		return nil, err
+	}
+
+	user.LastLoginAt = &now
+	user.PopulateAuthFlags()
+
+	return &dto.LoginResult{
+		User:                 user,
+		AccessToken:          accessToken,
+		RefreshToken:         refreshToken,
+		RefreshExpiry:        refreshExpiry,
+		BackupCodesRemaining: backupCodesRemaining,
+		BackupCodesLow:       backupCodesLow,
+		IsNewUser:            isNewUser,
+	}, nil
+}
+
+func resolveGoogleNames(givenName, familyName, email string) (string, string) {
+	first, err := validation.ValidateName(givenName, "first name")
+	if err != nil {
+		localPart := strings.SplitN(email, "@", 2)[0]
+		first, err = validation.ValidateName(localPart, "first name")
+		if err != nil {
+			first = "Member"
+		}
+	}
+
+	last, err := validation.ValidateName(familyName, "last name")
+	if err != nil {
+		last = "User"
+	}
+
+	return first, last
+}
+
+var nonUsernameCharsRegex = regexp.MustCompile(`[^a-z0-9]+`)
+
+func (s *AuthService) generateUniqueGoogleUsername(
+	ctx context.Context,
+	email string,
+	firstName string,
+) (string, error) {
+	base := strings.ToLower(strings.SplitN(email, "@", 2)[0])
+	base = nonUsernameCharsRegex.ReplaceAllString(base, "")
+
+	if len(base) < 3 {
+		base = strings.ToLower(nonUsernameCharsRegex.ReplaceAllString(firstName, ""))
+	}
+	if len(base) < 3 {
+		base = "user"
+	}
+	if len(base) > 15 {
+		base = base[:15]
+	}
+
+	for attempt := 0; attempt < 20; attempt++ {
+		n, err := rand.Int(rand.Reader, big.NewInt(90000))
+		if err != nil {
+			return "", err
+		}
+		candidate := fmt.Sprintf("%s%d", base, 10000+n.Int64())
+		validated, err := validation.ValidateUsername(candidate)
+		if err != nil {
+			continue
+		}
+
+		_, err = s.userRepository.FindByUsername(ctx, validated)
+		if errors.Is(err, apperrors.ErrUserNotFound) {
+			return validated, nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+
+	return "", errors.New("unable to generate unique username")
 }

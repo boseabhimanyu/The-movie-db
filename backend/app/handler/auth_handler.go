@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -89,7 +90,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	})
 }
 
-// ChangePassword handles a user's own password change.
+// ChangePassword handles a user's own password change or initial password setup.
 func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	userIDValue, exists := c.Get("userID")
 	if !exists {
@@ -203,6 +204,94 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message":              "login successful",
 		"user":                 result.User,
+		"backupCodesRemaining": result.BackupCodesRemaining,
+		"backupCodesLow":       result.BackupCodesLow,
+	})
+}
+
+// GoogleLogin handles customer sign-in and sign-up via Google ID token.
+func (h *AuthHandler) GoogleLogin(c *gin.Context) {
+	var req dto.GoogleLoginRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Google ID token is required",
+		})
+		return
+	}
+
+	result, err := h.authService.LoginWithGoogle(
+		c.Request.Context(),
+		&req,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, apperrors.ErrGoogleLoginDisabled):
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"error": err.Error(),
+			})
+
+		case errors.Is(err, apperrors.ErrInvalidGoogleToken),
+			errors.Is(err, apperrors.ErrGoogleEmailNotVerified):
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"error": err.Error(),
+			})
+
+		case errors.Is(err, apperrors.ErrGoogleAccountConflict):
+			c.JSON(http.StatusConflict, gin.H{
+				"error": err.Error(),
+			})
+
+		case errors.Is(err, apperrors.ErrGoogleAdminNotAllowed),
+			errors.Is(err, apperrors.ErrRegistrationDisabled):
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": err.Error(),
+			})
+
+		case errors.Is(err, apperrors.ErrInvalidCredentials):
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"error": "account is inactive",
+			})
+
+		default:
+			log.Printf("GoogleLogin internal error: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "google login failed",
+			})
+		}
+
+		return
+	}
+
+	if result.TwoFactorRequired {
+		c.JSON(http.StatusOK, gin.H{
+			"message":           "two-factor authentication required",
+			"twoFactorRequired": true,
+			"challengeToken":    result.ChallengeToken,
+		})
+		return
+	}
+
+	h.setAuthCookie(
+		c,
+		h.config.AuthAccessCookie,
+		result.AccessToken,
+		time.Now().UTC().Add(
+			time.Duration(h.config.JWTExpiryHours)*time.Hour,
+		),
+	)
+
+	h.setAuthCookie(
+		c,
+		h.config.AuthRefreshCookie,
+		result.RefreshToken,
+		result.RefreshExpiry,
+	)
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":              "login successful",
+		"user":                 result.User,
+		"isNewUser":            result.IsNewUser,
 		"backupCodesRemaining": result.BackupCodesRemaining,
 		"backupCodesLow":       result.BackupCodesLow,
 	})

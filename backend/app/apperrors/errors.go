@@ -95,4 +95,12 @@ var (
 	ErrDuplicateOpenReport     = errors.New("you already have an open report for this item")
 	ErrReportNotFound          = errors.New("report not found")
 	ErrReportRateLimitExceeded = errors.New("Report limit exceeeded")
+
+	// Google login
+	ErrGoogleLoginDisabled    = errors.New("google sign-in is not configured")
+	ErrInvalidGoogleToken     = errors.New("invalid or expired google sign-in token")
+	ErrGoogleEmailNotVerified = errors.New("google account email is not verified")
+	ErrGoogleAccountConflict  = errors.New("an account with this email already exists; please sign in with your password")
+	ErrGoogleAdminNotAllowed  = errors.New("admin accounts cannot sign in with google")
+	ErrEmailChangeNotAllowed  = errors.New("email cannot be changed for google-connected accounts")
 )

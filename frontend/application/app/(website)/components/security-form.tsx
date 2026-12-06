@@ -24,10 +24,13 @@ import {
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 
 import api from "@/lib/api";
+import { useAuth } from "@/app/context/AuthContext";
 import { useNotification } from "@/components/notifications/notification-provider";
 
 type SecurityFormProps = {
   twoFactorEnabled: boolean;
+  hasPassword?: boolean;
+  isGoogleAccount?: boolean;
 };
 
 type SetupResponse = {
@@ -68,8 +71,24 @@ const secondaryButtonClass =
 
 export default function SecurityFormCore({
   twoFactorEnabled: initialTwoFactorEnabled,
+  hasPassword: initialHasPassword,
+  isGoogleAccount: initialIsGoogleAccount,
 }: SecurityFormProps) {
   const { showNotification } = useNotification();
+  const { user, refreshAuth } = useAuth();
+
+  const resolvedHasPassword =
+    typeof user?.hasPassword === "boolean"
+      ? user.hasPassword
+      : typeof initialHasPassword === "boolean"
+        ? initialHasPassword
+        : !Boolean(user?.isGoogleAccount ?? initialIsGoogleAccount);
+
+  const [hasPassword, setHasPassword] = useState(resolvedHasPassword);
+
+  useEffect(() => {
+    setHasPassword(resolvedHasPassword);
+  }, [resolvedHasPassword]);
 
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(
     initialTwoFactorEnabled,
@@ -120,7 +139,7 @@ export default function SecurityFormCore({
   const passwordsMatch =
     confirmPassword.length > 0 && newPassword === confirmPassword;
 
-    useEffect(() => {
+  useEffect(() => {
     let cancelled = false;
 
     api
@@ -183,26 +202,32 @@ export default function SecurityFormCore({
 
     try {
       const response = await api.patch<PasswordResponse>("/auth/password", {
-        currentPassword,
+        currentPassword: hasPassword ? currentPassword : "",
         newPassword,
       });
 
-      showNotification(
-        response.data?.message ?? "Password changed successfully.",
-        "success",
-      );
+      const successText = hasPassword
+        ? (response.data?.message ?? "Password changed successfully.")
+        : "Password set successfully. You can now sign in with your email/username and password as well as Google.";
 
+      showNotification(successText, "success");
+
+      setHasPassword(true);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setPasswordMessage("");
+      await refreshAuth();
     } catch (error) {
       if (axios.isAxiosError(error)) {
         const backendMessage =
           error.response?.data?.message ?? error.response?.data?.error;
 
         showNotification(
-          backendMessage ?? "Unable to change password.",
+          backendMessage ??
+            (hasPassword
+              ? "Unable to change password."
+              : "Unable to set password."),
           "error",
         );
       } else {
@@ -406,6 +431,7 @@ export default function SecurityFormCore({
     setNewBackupCodes(null);
     setBackupCodesCopied(false);
   }
+
   return (
     <>
       {/* Top Cinema Strip Banner */}
@@ -477,17 +503,23 @@ export default function SecurityFormCore({
 
               <p className="mt-4 text-xs leading-relaxed text-zinc-400">
                 {twoFactorEnabled
-                  ? "Your account is protected with a password and time-based one-time authenticator verification."
+                  ? "Your account is protected with time-based one-time authenticator verification."
                   : "Strengthen your account against unauthorized access by enabling two-factor authentication."}
               </p>
 
               <div className="mt-5 space-y-2.5 border-t border-white/10 pt-4 text-xs">
                 <div className="flex items-center justify-between text-zinc-400">
                   <span>Password protection</span>
-                  <span className="inline-flex items-center gap-1 font-medium text-emerald-400">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Active
-                  </span>
+                  {hasPassword ? (
+                    <span className="inline-flex items-center gap-1 font-medium text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Active
+                    </span>
+                  ) : (
+                    <span className="font-medium text-sky-300">
+                      Google Sign-In Only
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center justify-between text-zinc-400">
                   <span>Authenticator app (TOTP)</span>
@@ -514,27 +546,17 @@ export default function SecurityFormCore({
                 >
                   <span className="inline-flex items-center gap-2.5">
                     <Bookmark className="h-4 w-4 text-amber-400" />
-                    Watchlist & Bookmarks
+                    Watchlist &amp; Bookmarks
                   </span>
                   <span className="text-zinc-500">→</span>
                 </Link>
-                {/* <Link
-                  href="/watched"
-                  className="flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.04] hover:text-white"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Eye className="h-4 w-4 text-amber-400" />
-                    Watched History
-                  </span>
-                  <span className="text-zinc-500">→</span>
-                </Link> */}
               </div>
             </div>
           </aside>
 
           {/* RIGHT COLUMN: Modular Security Cards */}
           <div className="relative z-10 space-y-6 lg:-mt-14 lg:col-span-8">
-            {/* Card 1: Password Reset */}
+            {/* Card 1: Password Setup / Change */}
             <section className="rounded-3xl border border-white/10 bg-zinc-900/90 p-5 shadow-2xl backdrop-blur-xl sm:p-7">
               <div className="mb-5 flex items-center gap-2.5 border-b border-white/10 pb-4">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/10 text-amber-400">
@@ -542,26 +564,30 @@ export default function SecurityFormCore({
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold text-white">
-                    Password Management
+                    {hasPassword ? "Password Management" : "Set a Password"}
                   </h2>
                   <p className="text-xs text-zinc-400">
-                    Update your password to keep your account secure.
+                    {hasPassword
+                      ? "Update your password to keep your account secure."
+                      : "You signed up with Google. Add a password if you also want to sign in with your username or email."}
                   </p>
                 </div>
               </div>
 
               <form onSubmit={handlePasswordSubmit} className="space-y-4">
-                <SecurityField
-                  id="current-password"
-                  label="Current password"
-                  type="password"
-                  value={currentPassword}
-                  autoComplete="current-password"
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  onKeyDown={handlePasswordKeyDown}
-                  onKeyUp={handlePasswordKeyUp}
-                  onBlur={() => setCapsLockOn(false)}
-                />
+                {hasPassword && (
+                  <SecurityField
+                    id="current-password"
+                    label="Current password"
+                    type="password"
+                    value={currentPassword}
+                    autoComplete="current-password"
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    onKeyDown={handlePasswordKeyDown}
+                    onKeyUp={handlePasswordKeyUp}
+                    onBlur={() => setCapsLockOn(false)}
+                  />
+                )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <SecurityField
@@ -595,7 +621,7 @@ export default function SecurityFormCore({
                     <input
                       id="confirm-password"
                       name="confirm-password"
-                      type="password"
+                      type={showPasswords ? "text" : "password"}
                       value={confirmPassword}
                       autoComplete="new-password"
                       onChange={(e) => setConfirmPassword(e.target.value)}
@@ -651,12 +677,12 @@ export default function SecurityFormCore({
                     {passwordLoading ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Updating...
+                        {hasPassword ? "Updating..." : "Setting Password..."}
                       </>
                     ) : (
                       <>
                         <KeyRound className="h-3.5 w-3.5" />
-                        Update Password
+                        {hasPassword ? "Update Password" : "Set Password"}
                       </>
                     )}
                   </button>
