@@ -7,7 +7,6 @@ import { useAuth } from "@/app/context/AuthContext";
 import ReportModal from "@/app/(website)/components/reports/report-modal";
 import {
   Bookmark,
-  Calendar,
   ChevronLeft,
   ChevronRight,
   EyeOff,
@@ -22,6 +21,7 @@ import {
 import { AdminReviewActions } from "@/app/(website)/components/admin/AdminReviewActions";
 import type { UserAvatar as UserAvatarConfig } from "@/lib/types";
 import UserAvatar from "@/components/UserAvatar";
+
 export interface PublicUserStats {
   totalReviews: number;
   averageRating: number;
@@ -83,7 +83,6 @@ interface UserProfileClientProps {
   profile: PublicUserProfileData;
 }
 
-
 function formatDate(dateStr?: string) {
   if (!dateStr) return "";
   const parsed = new Date(dateStr);
@@ -98,6 +97,17 @@ function formatDate(dateStr?: string) {
 function getMediaHref(type: string | undefined, slugOrId: string) {
   const normalized = type === "show" || type === "tv" ? "shows" : "movies";
   return `/${normalized}/${encodeURIComponent(slugOrId)}`;
+}
+
+function toPreviewPosterUrl(url?: string): string {
+  if (!url) return "";
+  if (url.includes("assets.fanart.tv/fanart/")) {
+    return url.replace("assets.fanart.tv/fanart/", "assets.fanart.tv/preview/");
+  }
+  if (url.includes("image.tmdb.org/t/p/original/")) {
+    return url.replace("/t/p/original/", "/t/p/w500/");
+  }
+  return url;
 }
 
 export default function UserProfileClient({ profile }: UserProfileClientProps) {
@@ -136,9 +146,10 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
       (user?.id === profile.id ||
         user?.username?.toLowerCase() === profile.username.toLowerCase()));
 
-  const isAdminViewer = user?.role === "admin"; 
+  const isAdminViewer = user?.role === "admin";
   const canViewContent = profile.isProfilePublic || isOwnProfile || isAdminViewer;
   const [stats, setStats] = useState<PublicUserStats | undefined>(profile.stats);
+
   const fetchReviews = useCallback(
     async (page: number) => {
       if (!canViewContent) return;
@@ -231,8 +242,7 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
         {/* Profile Header Card */}
         <section className="rounded-3xl border border-white/10 bg-zinc-900/90 p-6 backdrop-blur-xl sm:p-8">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-
-              <div className="flex items-start gap-4 sm:gap-5">
+            <div className="flex items-start gap-4 sm:gap-5">
               <UserAvatar
                 avatar={profile.avatar}
                 username={profile.username}
@@ -240,26 +250,24 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
                 className="h-16 w-16 rounded-2xl border-2 border-amber-400/40 sm:h-20 sm:w-20"
               />
 
-
-
               <div className="flex flex-wrap items-center gap-2">
-  <h1 className="truncate text-xl font-bold text-white sm:text-2xl">
-    @{profile.username}
-  </h1>
+                <h1 className="truncate text-xl font-bold text-white sm:text-2xl">
+                  @{profile.username}
+                </h1>
 
-  {isOwnProfile && (
-    <span className="rounded-md bg-amber-400/15 px-2 py-0.5 text-xs font-semibold text-amber-300">
-      You
-    </span>
-  )}
+                {isOwnProfile && (
+                  <span className="rounded-md bg-amber-400/15 px-2 py-0.5 text-xs font-semibold text-amber-300">
+                    You
+                  </span>
+                )}
 
-  {!profile.isProfilePublic && (isOwnProfile || isAdminViewer) && (
-    <span className="inline-flex items-center gap-1 rounded-md border border-indigo-400/30 bg-indigo-400/15 px-2 py-0.5 text-xs font-semibold text-indigo-300">
-      <Lock size={11} />
-      Private Profile
-    </span>
-  )}
-</div>
+                {!profile.isProfilePublic && (isOwnProfile || isAdminViewer) && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-indigo-400/30 bg-indigo-400/15 px-2 py-0.5 text-xs font-semibold text-indigo-300">
+                    <Lock size={11} />
+                    Private Profile
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Action Button */}
@@ -310,7 +318,7 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
               </div>
 
               {/* Activity Stats */}
-              {profile.stats && (
+              {stats && (
                 <div className="mt-6 grid grid-cols-3 gap-3 border-t border-white/10 pt-5">
                   <div className="rounded-2xl border border-white/10 bg-zinc-950/70 p-4">
                     <div className="flex items-center gap-1.5 text-xs text-zinc-400">
@@ -318,7 +326,7 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
                       <span>Reviews</span>
                     </div>
                     <p className="mt-1.5 text-xl font-bold text-white">
-                      {profile.stats.totalReviews}
+                      {stats.totalReviews}
                     </p>
                   </div>
 
@@ -328,7 +336,7 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
                       <span>Avg Rating</span>
                     </div>
                     <p className="mt-1.5 text-xl font-bold text-white">
-                      {profile.stats.averageRating.toFixed(1)}
+                      {stats.averageRating.toFixed(1)}
                     </p>
                   </div>
 
@@ -338,7 +346,7 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
                       <span>Bookmarks</span>
                     </div>
                     <p className="mt-1.5 text-xl font-bold text-white">
-                      {profile.stats.totalBookmarks}
+                      {stats.totalBookmarks}
                     </p>
                   </div>
                 </div>
@@ -464,40 +472,50 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
                           )}
 
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3">
-  <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-    <span>👍</span>
-    <span>{review.helpfulCount} found this helpful</span>
-  </div>
+                            <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+                              <span>👍</span>
+                              <span>{review.helpfulCount} found this helpful</span>
+                            </div>
 
-  <AdminReviewActions
-    reviewId={review.id}
-    isSpoiler={Boolean(review.isSpoiler)}
-    compact
-    onSpoilerUpdated={(reviewId, nextIsSpoiler) => {
-      setReviews((prev) =>
-        prev.map((r) =>
-          r.id === reviewId ? { ...r, isSpoiler: nextIsSpoiler } : r,
-        ),
-      );
-      setRevealedSpoilers((prev) => ({
-        ...prev,
-        [reviewId]: false,
-      }));
-    }}
-    onDeleted={(reviewId) => {
-      setReviews((prev) => prev.filter((r) => r.id !== reviewId));
-      setReviewsPagination((prev) => ({
-        ...prev,
-        totalItems: Math.max(0, prev.totalItems - 1),
-      }));
-      setStats((prev) =>
-        prev
-          ? { ...prev, totalReviews: Math.max(0, prev.totalReviews - 1) }
-          : prev,
-      );
-    }}
-  />
-</div>
+                            <AdminReviewActions
+                              reviewId={review.id}
+                              isSpoiler={Boolean(review.isSpoiler)}
+                              compact
+                              onSpoilerUpdated={(reviewId, nextIsSpoiler) => {
+                                setReviews((prev) =>
+                                  prev.map((r) =>
+                                    r.id === reviewId
+                                      ? { ...r, isSpoiler: nextIsSpoiler }
+                                      : r,
+                                  ),
+                                );
+                                setRevealedSpoilers((prev) => ({
+                                  ...prev,
+                                  [reviewId]: false,
+                                }));
+                              }}
+                              onDeleted={(reviewId) => {
+                                setReviews((prev) =>
+                                  prev.filter((r) => r.id !== reviewId),
+                                );
+                                setReviewsPagination((prev) => ({
+                                  ...prev,
+                                  totalItems: Math.max(0, prev.totalItems - 1),
+                                }));
+                                setStats((prev) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        totalReviews: Math.max(
+                                          0,
+                                          prev.totalReviews - 1,
+                                        ),
+                                      }
+                                    : prev,
+                                );
+                              }}
+                            />
+                          </div>
                         </article>
                       );
                     })}
@@ -532,7 +550,7 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
                       const title = item.media?.title || item.mediaId;
                       const slug = item.media?.slug || item.mediaId;
                       const year = item.media?.year;
-                      const poster = item.media?.poster;
+                      const posterUrl = toPreviewPosterUrl(item.media?.poster);
 
                       return (
                         <Link
@@ -541,10 +559,12 @@ export default function UserProfileClient({ profile }: UserProfileClientProps) {
                           className="group overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/70 transition hover:border-amber-400/40"
                         >
                           <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-900">
-                            {poster ? (
+                            {posterUrl ? (
                               <img
-                                src={poster}
+                                src={posterUrl}
                                 alt={title}
+                                loading="lazy"
+                                decoding="async"
                                 className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                               />
                             ) : (
