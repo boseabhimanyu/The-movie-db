@@ -11,6 +11,10 @@ export default function MenuFooter({ menu }: { menu: Menu }) {
           .sort((a, b) => a.order - b.order)
       : [];
 
+  const hasAnyChildren = activeGroups.some((group) =>
+    (group.children ?? []).some((child) => child.displayStatus)
+  );
+
   return (
     <footer className="border-t border-white/10 bg-zinc-950 text-zinc-400">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -37,15 +41,30 @@ export default function MenuFooter({ menu }: { menu: Menu }) {
 
           {/* Backend-Managed Footer Menu Columns */}
           {activeGroups.length > 0 && (
-            <div className="grid gap-8 sm:grid-cols-2 md:grid-cols-3 lg:col-span-8">
+            <div
+              className={`grid gap-x-8 sm:grid-cols-2 md:grid-cols-3 lg:col-span-8 ${
+                hasAnyChildren
+                  ? "gap-y-8"
+                  : "content-start gap-y-3"
+              }`}
+            >
               {activeGroups.map((group) => {
                 const links = (group.children ?? [])
                   .filter((child) => child.displayStatus)
                   .sort((a, b) => a.order - b.order);
 
                 return (
-                  <section key={group.id} className="space-y-3">
-                    <h3 className="text-xs font-semibold tracking-wider text-white uppercase [&_a]:transition [&_a:hover]:text-amber-300">
+                  <section
+                    key={group.id}
+                    className={hasAnyChildren ? "space-y-3" : ""}
+                  >
+                    <h3
+                      className={`tracking-wider text-white [&_a]:transition [&_a:hover]:text-amber-300 ${
+                        hasAnyChildren
+                          ? "text-xs font-semibold uppercase"
+                          : "text-sm font-medium"
+                      }`}
+                    >
                       <MenuLink item={group} />
                     </h3>
 
