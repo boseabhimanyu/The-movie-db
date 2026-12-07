@@ -18,9 +18,11 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  Trash2,
   User as UserIcon,
   X,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 
 import api from "@/lib/api";
@@ -74,8 +76,10 @@ export default function SecurityFormCore({
   hasPassword: initialHasPassword,
   isGoogleAccount: initialIsGoogleAccount,
 }: SecurityFormProps) {
+  const router = useRouter();
   const { showNotification } = useNotification();
   const { user, refreshAuth } = useAuth();
+  const isAdmin = user?.role === "admin";
 
   const resolvedHasPassword =
     typeof user?.hasPassword === "boolean"
@@ -139,6 +143,7 @@ export default function SecurityFormCore({
   const passwordsMatch =
     confirmPassword.length > 0 && newPassword === confirmPassword;
 
+    
   useEffect(() => {
     let cancelled = false;
 
@@ -430,6 +435,90 @@ export default function SecurityFormCore({
   function closeNewBackupCodes() {
     setNewBackupCodes(null);
     setBackupCodesCopied(false);
+  }
+
+  // Account self-deletion
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteCode, setDeleteCode] = useState("");
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  const isDeleteConfirmationValid =
+    deleteConfirmation.trim().toLowerCase() === "delete account";
+
+  function openDeleteModal() {
+    setDeletePassword("");
+    setDeleteCode("");
+    setDeleteConfirmation("");
+    setDeleteError("");
+    setShowDeleteModal(true);
+  }
+
+  function closeDeleteModal() {
+    if (deleteLoading) return;
+    setShowDeleteModal(false);
+    setDeletePassword("");
+    setDeleteCode("");
+    setDeleteConfirmation("");
+    setDeleteError("");
+  }
+
+  async function handleDeleteAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setDeleteError("");
+
+    if (!isDeleteConfirmationValid) {
+      setDeleteError('Please type "delete account" to confirm.');
+      return;
+    }
+
+    if (hasPassword && !deletePassword) {
+      setDeleteError("Please enter your current password.");
+      return;
+    }
+
+    if (twoFactorEnabled && !deleteCode.trim()) {
+      setDeleteError(
+        "Please enter your 6-digit authenticator code or a backup code.",
+      );
+      return;
+    }
+
+    setDeleteLoading(true);
+
+    try {
+      const response = await api.post<{ message?: string }>(
+        "/auth/me/delete",
+        {
+          password: hasPassword ? deletePassword : "",
+          code: twoFactorEnabled ? deleteCode.trim() : "",
+          confirmation: deleteConfirmation.trim(),
+        },
+      );
+
+      setShowDeleteModal(false);
+      showNotification(
+        response.data?.message ?? "Your account has been permanently deleted.",
+        "success",
+      );
+
+      await refreshAuth().catch(() => {});
+      router.replace("/");
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        const backendMessage =
+          error.response?.data?.message ?? error.response?.data?.error;
+        setDeleteError(
+          backendMessage ?? "Unable to delete your account. Please try again.",
+        );
+      } else {
+        setDeleteError("Unable to connect to the server.");
+      }
+    } finally {
+      setDeleteLoading(false);
+    }
   }
 
   return (
@@ -1021,6 +1110,43 @@ export default function SecurityFormCore({
                 )}
               </section>
             )}
+
+                        {/* Card 4: Danger Zone (Customer Accounts Only) */}
+            {!isAdmin && (
+              <section className="rounded-3xl border border-red-500/25 bg-red-950/15 p-5 sm:p-7">
+                <div className="mb-5 flex items-center gap-2.5 border-b border-red-500/20 pb-4">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-500/15 text-red-400">
+                    <Trash2 className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-semibold text-red-200">
+                      Danger Zone
+                    </h2>
+                    <p className="text-xs text-zinc-400">
+                      Permanently delete your account and all associated activity.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <p className="max-w-lg text-xs leading-relaxed text-zinc-400">
+                    Deleting your account permanently removes your profile,
+                    watchlist bookmarks, and written reviews. This action cannot
+                    be undone.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={openDeleteModal}
+                    className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-red-500/35 bg-red-500/15 px-5 text-xs font-semibold text-red-200 transition hover:border-red-400 hover:bg-red-500/25 hover:text-white"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Account
+                  </button>
+                </div>
+              </section>
+            )}
+            
           </div>
         </div>
       </div>
@@ -1046,6 +1172,24 @@ export default function SecurityFormCore({
           copied={backupCodesCopied}
           onCopy={handleCopyNewBackupCodes}
           onClose={closeNewBackupCodes}
+        />
+      )}
+      {/* Permanent Account Deletion Modal */}
+      {showDeleteModal && !isAdmin && (
+        <DeleteAccountModal
+          hasPassword={hasPassword}
+          twoFactorEnabled={twoFactorEnabled}
+          password={deletePassword}
+          code={deleteCode}
+          confirmation={deleteConfirmation}
+          isConfirmationValid={isDeleteConfirmationValid}
+          loading={deleteLoading}
+          error={deleteError}
+          onPasswordChange={setDeletePassword}
+          onCodeChange={setDeleteCode}
+          onConfirmationChange={setDeleteConfirmation}
+          onSubmit={handleDeleteAccount}
+          onClose={closeDeleteModal}
         />
       )}
     </>
@@ -1139,6 +1283,173 @@ function BackupCodesModal({
             I&apos;ve saved them
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function DeleteAccountModal({
+  hasPassword,
+  twoFactorEnabled,
+  password,
+  code,
+  confirmation,
+  isConfirmationValid,
+  loading,
+  error,
+  onPasswordChange,
+  onCodeChange,
+  onConfirmationChange,
+  onSubmit,
+  onClose,
+}: {
+  hasPassword: boolean;
+  twoFactorEnabled: boolean;
+  password: string;
+  code: string;
+  confirmation: string;
+  isConfirmationValid: boolean;
+  loading: boolean;
+  error: string;
+  onPasswordChange: (value: string) => void;
+  onCodeChange: (value: string) => void;
+  onConfirmationChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onClose: () => void;
+}) {
+  const canSubmit =
+    !loading &&
+    isConfirmationValid &&
+    (!hasPassword || password.length > 0) &&
+    (!twoFactorEnabled || code.trim().length > 0);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+      <button
+        type="button"
+        aria-label="Close delete account dialog"
+        onClick={onClose}
+        disabled={loading}
+        className="absolute inset-0 cursor-default"
+      />
+
+      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col rounded-3xl border border-red-500/25 bg-zinc-900 p-6 text-zinc-100 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-400">
+              <AlertTriangle className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-white">
+                Delete your account?
+              </h2>
+              <p className="text-xs text-zinc-400">
+                This action is permanent and irreversible.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={loading}
+            aria-label="Close"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-zinc-950 text-zinc-400 transition hover:border-white/25 hover:text-white disabled:opacity-50"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-red-500/20 bg-red-950/20 p-3.5 text-xs leading-relaxed text-red-200/90">
+          All of your profile information, saved watchlist bookmarks, and
+          ratings/reviews will be permanently erased. You will be signed out
+          immediately across all devices.
+        </div>
+
+        <form onSubmit={onSubmit} className="mt-5 space-y-4 overflow-y-auto">
+          {hasPassword && (
+            <SecurityField
+              id="delete-account-password"
+              label="Current password"
+              type="password"
+              value={password}
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              onChange={(e) => onPasswordChange(e.target.value)}
+            />
+          )}
+
+          {twoFactorEnabled && (
+            <SecurityField
+              id="delete-account-2fa"
+              label="Two-factor authentication code"
+              value={code}
+              autoComplete="one-time-code"
+              placeholder="6-digit TOTP or backup code"
+              onChange={(e) => onCodeChange(e.target.value)}
+            />
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="delete-account-confirmation"
+              className="text-xs font-semibold text-zinc-300"
+            >
+              Type{" "}
+              <span className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-red-300">
+                delete account
+              </span>{" "}
+              to confirm
+            </label>
+
+            <input
+              id="delete-account-confirmation"
+              name="delete-account-confirmation"
+              type="text"
+              value={confirmation}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="delete account"
+              onChange={(e) => onConfirmationChange(e.target.value)}
+              className="h-11 rounded-xl border border-white/10 bg-zinc-950/90 px-4 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition hover:border-white/20 focus:border-red-400/60 focus:ring-2 focus:ring-red-400/20"
+            />
+          </div>
+
+          {error && (
+            <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-xs font-medium text-red-300">
+              {error}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              className={secondaryButtonClass}
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-red-500 px-5 text-xs font-semibold text-white shadow-lg shadow-red-500/20 transition hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Deleting Account...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Permanently Delete Account
+                </>
+              )}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
