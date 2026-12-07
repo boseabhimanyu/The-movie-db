@@ -193,34 +193,54 @@ export default function AuthPortal({
     [finalizeSession],
   );
 
-  // Render Google Identity Services button whenever GIS is ready and visible
-  useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || challengeToken) return;
+// Keep the latest callback in a ref so GIS initialization never depends on callback identity
+const handleGoogleCredentialRef = useRef(handleGoogleCredential);
+useEffect(() => {
+  handleGoogleCredentialRef.current = handleGoogleCredential;
+}, [handleGoogleCredential]);
 
-    const googleId = window.google?.accounts?.id;
-    const container = googleButtonRef.current;
+// Detect already-loaded GIS script when navigating between /login and /register
+useEffect(() => {
+  if (!GOOGLE_CLIENT_ID) return;
+  if (window.google?.accounts?.id) {
+    setGisLoaded(true);
+  }
+}, []);
 
-    if (!googleId || !container) return;
+// Initialize GIS once on window, and re-render button when mode or challengeToken changes
+useEffect(() => {
+  if (!GOOGLE_CLIENT_ID || challengeToken) return;
 
+  const googleId = window.google?.accounts?.id;
+  const container = googleButtonRef.current;
+
+  if (!googleId || !container) return;
+
+  const win = window as Window & { __cinevaultGisInitialized?: boolean };
+  if (!win.__cinevaultGisInitialized) {
     googleId.initialize({
       client_id: GOOGLE_CLIENT_ID,
-      callback: handleGoogleCredential,
+      callback: (response: GoogleCredentialResponse) => {
+        handleGoogleCredentialRef.current(response);
+      },
       auto_select: false,
       cancel_on_tap_outside: true,
     });
+    win.__cinevaultGisInitialized = true;
+  }
 
-    container.innerHTML = "";
-    const buttonWidth = Math.min(container.offsetWidth || 380, 400);
+  container.innerHTML = "";
+  const buttonWidth = Math.min(container.offsetWidth || 380, 400);
 
-    googleId.renderButton(container, {
-      theme: "filled_black",
-      size: "large",
-      text: mode === "register" ? "signup_with" : "continue_with",
-      shape: "rectangular",
-      width: buttonWidth,
-      logo_alignment: "left",
-    });
-  }, [gisLoaded, mode, challengeToken, handleGoogleCredential]);
+  googleId.renderButton(container, {
+    theme: "filled_black",
+    size: "large",
+    text: mode === "register" ? "signup_with" : "continue_with",
+    shape: "rectangular",
+    width: buttonWidth,
+    logo_alignment: "left",
+  });
+}, [gisLoaded, mode, challengeToken]);
 
   function switchMode(nextMode: AuthMode) {
     if (nextMode === "register" && !registrationEnabled) return;
@@ -374,8 +394,8 @@ export default function AuthPortal({
         <div className="absolute right-0 bottom-0 h-[28rem] w-[28rem] rounded-full bg-rose-500/10 blur-3xl" />
       </div>
 
-      {/* Left Cinema Showcase Panel (Desktop) */}
-      <aside className="relative hidden w-[46%] flex-col justify-between overflow-hidden border-r border-white/10 bg-zinc-900/60 p-12 lg:flex xl:p-16">
+      {/* Left Cinema Showcase Panel (Pinned to viewport height on desktop so mode switches never shift it) */}
+<aside className="relative hidden w-[46%] flex-col justify-between overflow-hidden border-r border-white/10 bg-zinc-900/60 p-12 lg:sticky lg:top-0 lg:flex lg:h-screen xl:p-16">
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.04]"
           style={{
@@ -412,22 +432,32 @@ export default function AuthPortal({
           </h2>
 
           <p className="text-base leading-relaxed text-zinc-400">
-            Explore trending films and television across global regions, write
-            in-depth reviews, and build your personal cinema journal.
+            Find trending movies and TV shows, search cast and crew
+            filmographies, and share your reviews with the community.
           </p>
 
           <div className="grid grid-cols-3 gap-4 pt-4">
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-              <p className="text-lg font-semibold text-white">Global</p>
-              <p className="mt-0.5 text-xs text-zinc-400">Regional feeds</p>
+              <p className="text-base font-semibold text-white">
+                Movies &amp; Shows
+              </p>
+              <p className="mt-1 text-xs text-zinc-400">
+                Find what to watch next
+              </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-              <p className="text-lg font-semibold text-white">4K Art</p>
-              <p className="mt-0.5 text-xs text-zinc-400">Backdrops &amp; posters</p>
+              <p className="text-base font-semibold text-white">
+                Cast &amp; Crew
+              </p>
+              <p className="mt-1 text-xs text-zinc-400">
+                Search people &amp; credits
+              </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-              <p className="text-lg font-semibold text-white">2FA</p>
-              <p className="mt-0.5 text-xs text-zinc-400">Protected accounts</p>
+              <p className="text-base font-semibold text-white">Reviews</p>
+              <p className="mt-1 text-xs text-zinc-400">
+                Rate &amp; share your take
+              </p>
             </div>
           </div>
         </div>
@@ -441,8 +471,8 @@ export default function AuthPortal({
         </div>
       </aside>
 
-      {/* Right Interactive Auth Form Panel */}
-      <section className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8">
+      {/* Right Interactive Auth Form Panel (Top-anchored on desktop so switching Login/Register never jumps) */}
+      <section className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8 lg:justify-start lg:pt-14 lg:pb-16">
         {/* Mobile Brand Header */}
         <div className="mb-8 flex w-full max-w-lg items-center justify-between lg:hidden">
           <Link href="/" className="inline-flex items-center gap-2.5">

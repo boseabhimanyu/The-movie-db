@@ -14,12 +14,30 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME || "CineVault";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "Application",
-    template: "%s ",
+    default: `${SITE_NAME} — Discover Movies & TV Shows`,
+    template: `%s | ${SITE_NAME}`,
   },
-  description: "Application",
+  description:
+    "Discover trending movies and TV shows, search cast and crew, curate your personal watchlist, and share reviews.",
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} — Discover Movies & TV Shows`,
+    description:
+      "Discover trending movies and TV shows, search cast and crew, curate your personal watchlist, and share reviews.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${SITE_NAME} — Discover Movies & TV Shows`,
+    description:
+      "Discover trending movies and TV shows, search cast and crew, curate your personal watchlist, and share reviews.",
+  },
 };
 
 export default function RootLayout({
@@ -28,14 +46,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable}`}
-    >
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
       <body>
         <AuthProvider>
-  <NotificationProvider>{children}</NotificationProvider>
-</AuthProvider>
+          <NotificationProvider>{children}</NotificationProvider>
+        </AuthProvider>
       </body>
     </html>
   );
