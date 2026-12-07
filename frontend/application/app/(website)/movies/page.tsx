@@ -5,6 +5,14 @@ import {
   normalizePaginatedMedia,
 } from "../components/home/media-types";
 
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Movies", // Renders as "Movies | CineVault"
+  description:
+    "Browse trending, popular, and top-rated movies across global regions, filter by genre, and explore cast and reviews.",
+};
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 function pickParam(val: string | string[] | undefined): string {

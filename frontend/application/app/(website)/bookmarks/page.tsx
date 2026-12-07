@@ -131,7 +131,7 @@ function extractTotalCount(payload: unknown, fallback: number): number {
 }
 
 export default function BookmarksPage() {
-  const { isAuthenticated, authLoading } = useAuth();
+  const { user, isAuthenticated, authLoading } = useAuth();
   const {
     bookmarkedKeys,
     statusMap,
@@ -140,6 +140,15 @@ export default function BookmarksPage() {
     toggleBookmark,
     updateBookmarkStatus,
   } = useBookmarks();
+
+  useEffect(() => {
+    const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "CineVault";
+    const displayName = user?.username || user?.firstName;
+
+    document.title = displayName
+      ? `${displayName}'s Bookmarks | ${siteName}`
+      : `My Bookmarks | ${siteName}`;
+  }, [user]);
 
   const [mediaTab, setMediaTab] = useState<MediaTabFilter>("all");
   const [statusTab, setStatusTab] = useState<StatusTabFilter>("all");
@@ -159,7 +168,9 @@ export default function BookmarksPage() {
     watched: number;
   }>({ all: 0, will_watch: 0, watching: 0, watched: 0 });
 
-  const [loading, setLoading] = useState<boolean>(true);
+  const [initialLoading, setInitialLoading] = useState<boolean>(true);
+  const [tabRefreshing, setTabRefreshing] = useState<boolean>(false);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
 
   const fetchInitialBookmarks = useCallback(async () => {
@@ -168,11 +179,17 @@ export default function BookmarksPage() {
       setTotalItems(0);
       setMediaCounts({ all: 0, movie: 0, show: 0 });
       setStatusCounts({ all: 0, will_watch: 0, watching: 0, watched: 0 });
-      setLoading(false);
+      setInitialLoading(false);
+      setTabRefreshing(false);
       return;
     }
 
-    setLoading(true);
+    if (!hasLoadedOnce) {
+      setInitialLoading(true);
+    } else {
+      setTabRefreshing(true);
+    }
+
     try {
       const listParams: Record<string, string | number> = {
         page: 1,
@@ -281,10 +298,12 @@ export default function BookmarksPage() {
       const activeTotal = extractTotalCount(listRes.data, incoming.length);
       setItems(incoming);
       setTotalItems(Math.max(activeTotal, incoming.length));
+      setHasLoadedOnce(true);
     } finally {
-      setLoading(false);
+      setInitialLoading(false);
+      setTabRefreshing(false);
     }
-  }, [isAuthenticated, mediaTab, statusTab]);
+  }, [isAuthenticated, mediaTab, statusTab, hasLoadedOnce]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -451,17 +470,6 @@ export default function BookmarksPage() {
 
   const hasMore = activeLoadedCount < adjustedTotal;
 
-  const [showSkeleton, setShowSkeleton] = useState(false);
-
-  useEffect(() => {
-    if (!loading) {
-      setShowSkeleton(false);
-      return;
-    }
-    const timer = setTimeout(() => setShowSkeleton(true), 150);
-    return () => clearTimeout(timer);
-  }, [loading]);
-
   if (authLoading) {
     return (
       <main className="flex min-h-[60vh] items-center justify-center bg-zinc-950">
@@ -497,10 +505,12 @@ export default function BookmarksPage() {
             <div className="flex items-center gap-2.5">
               <Bookmark className="h-6 w-6 text-amber-400" />
               <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-                Saved Bookmarks
+                {user?.username || user?.firstName
+                  ? `${user.username || user.firstName}'s Bookmarks`
+                  : "Saved Bookmarks"}
               </h1>
-              {!loading && adjustedTotal > 0 && (
-                <span className="rounded-full border border-white/10 bg-zinc-900 px-2.5 py-0.5 text-xs font-semibold text-zinc-400">
+              {hasLoadedOnce && adjustedTotal > 0 && (
+                <span className="rounded-full border border-white/10 bg-zinc-900 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-zinc-400">
                   {adjustedTotal}
                 </span>
               )}
@@ -545,9 +555,9 @@ export default function BookmarksPage() {
               >
                 <Icon className="h-3.5 w-3.5" />
                 <span>{label}</span>
-                {!loading && (
+                {hasLoadedOnce && (
                   <span
-                    className={`rounded-full px-1.5 py-0.2 text-[11px] ${
+                    className={`rounded-full px-1.5 py-0.2 text-[11px] tabular-nums ${
                       mediaTab === id
                         ? "bg-zinc-950/15 text-zinc-950"
                         : "bg-white/10 text-zinc-400"
@@ -579,9 +589,9 @@ export default function BookmarksPage() {
               >
                 <Icon className="h-3.5 w-3.5" />
                 <span>{label}</span>
-                {!loading && (
+                {hasLoadedOnce && (
                   <span
-                    className={`rounded-full px-1.5 py-0.2 text-[11px] ${
+                    className={`rounded-full px-1.5 py-0.2 text-[11px] tabular-nums ${
                       active && id === "all"
                         ? "bg-zinc-950/15 text-zinc-950"
                         : "bg-white/10 text-zinc-300"
@@ -596,27 +606,29 @@ export default function BookmarksPage() {
         </div>
 
         {/* 2-Column Large Horizontal Card Grid */}
-        <div className="mt-8 min-h-[340px]">
-          {loading ? (
-            showSkeleton ? (
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                {Array.from({ length: INITIAL_LIMIT }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="flex h-[200px] animate-pulse gap-5 rounded-2xl border border-white/5 bg-zinc-900/70 p-4 sm:h-[248px]"
-                  >
-                    <div className="aspect-[2/3] h-full shrink-0 rounded-xl bg-zinc-800" />
-                    <div className="flex flex-1 flex-col justify-between py-1">
-                      <div className="space-y-2.5">
-                        <div className="h-5 w-3/4 rounded bg-zinc-800" />
-                        <div className="h-4 w-1/3 rounded bg-zinc-800" />
-                      </div>
-                      <div className="h-10 w-full rounded-xl bg-zinc-800" />
+        <div
+          className={`mt-8 min-h-[340px] transition-opacity duration-150 ${
+            tabRefreshing ? "pointer-events-none opacity-60" : "opacity-100"
+          }`}
+        >
+          {initialLoading ? (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="flex h-[200px] animate-pulse gap-5 rounded-2xl border border-white/5 bg-zinc-900/70 p-4 sm:h-[248px]"
+                >
+                  <div className="aspect-[2/3] h-full shrink-0 rounded-xl bg-zinc-800" />
+                  <div className="flex flex-1 flex-col justify-between py-1">
+                    <div className="space-y-2.5">
+                      <div className="h-5 w-3/4 rounded bg-zinc-800" />
+                      <div className="h-4 w-1/3 rounded bg-zinc-800" />
                     </div>
+                    <div className="h-10 w-full rounded-xl bg-zinc-800" />
                   </div>
-                ))}
-              </div>
-            ) : null
+                </div>
+              ))}
+            </div>
           ) : items.length === 0 ? (
             <div className="rounded-3xl border border-white/10 bg-zinc-900/60 p-12 text-center">
               <Bookmark className="mx-auto h-8 w-8 text-amber-400/80" />
