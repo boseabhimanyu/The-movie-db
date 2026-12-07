@@ -68,8 +68,36 @@ export default function MenuFooter({ menu }: { menu: Menu }) {
           )}
         </div>
 
+        {/* Horizontal API Attribution Strip */}
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-zinc-500">
+          <p>
+            This product uses the{" "}
+            <a
+              href="https://trakt.tv"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-zinc-400 underline decoration-white/20 underline-offset-4 transition hover:text-amber-300"
+            >
+              Trakt API
+            </a>{" "}
+            but is not endorsed or certified by Trakt.
+          </p>
+          <p>
+            Artwork provided by{" "}
+            <a
+              href="https://fanart.tv"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-zinc-400 underline decoration-white/20 underline-offset-4 transition hover:text-amber-300"
+            >
+              Fanart.tv
+            </a>
+            .
+          </p>
+        </div>
+
         {/* Bottom Copyright Bar */}
-        <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-zinc-500 sm:flex-row">
+        <div className="mt-5 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-5 text-xs text-zinc-500 sm:flex-row">
           <p>© {new Date().getFullYear()} CineVault. All rights reserved.</p>
           <div className="flex items-center gap-5">
             <Link href="/movies" className="transition hover:text-zinc-300">
