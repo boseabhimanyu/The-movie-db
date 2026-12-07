@@ -553,6 +553,38 @@
           "response": []
         },
         {
+          "name": "Delete My Account",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"Cat@1234\",\n  \"code\": \"714762\",\n  \"confirmation\": \"delete account\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:{{port}}/api/v1/auth/me/delete",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "{{port}}",
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me",
+                "delete"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Reports",
           "request": {
             "method": "POST",
@@ -2166,6 +2198,89 @@
           ]
         },
         {
+          "name": "Reports Copy",
+          "item": [
+            {
+              "name": "Get all reports",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/reports",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "reports"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Get report by ID",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/reports/6b0a3e863fbf0675e963b5fc",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "reports",
+                    "6b0a3e863fbf0675e963b5fc"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Get report by ID Copy",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"under_review\",\n  \"resolutionNote\": \"Checking user's past moderation history.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/reports/6b0a3e863fbf0675e963b5fc/status",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "reports",
+                    "6b0a3e863fbf0675e963b5fc",
+                    "status"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
           "name": "Review Moderation",
           "item": [
             {
@@ -2253,6 +2368,34 @@
                     "v1",
                     "admin",
                     "audit-logs"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "API usage",
+          "item": [
+            {
+              "name": "Get API usage details",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/admin/streaming/usage",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "streaming",
+                    "usage"
                   ]
                 }
               },
@@ -2377,6 +2520,29 @@
                     "v1",
                     "movies",
                     "munna-bhai-m-b-b-s-2003"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Get Movie streaming platforms by ID",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/movies/the-man-with-the-bag-2026/streaming",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "movies",
+                    "the-man-with-the-bag-2026",
+                    "streaming"
                   ]
                 }
               },
@@ -2539,6 +2705,29 @@
                     "v1",
                     "shows",
                     "the-lord-of-the-rings-the-rings-of-power"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Get Show streaming platforms by ID",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:{{port}}/api/v1/shows/the-lord-of-the-rings-the-rings-of-power/streaming",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "{{port}}",
+                  "path": [
+                    "api",
+                    "v1",
+                    "shows",
+                    "the-lord-of-the-rings-the-rings-of-power",
+                    "streaming"
                   ]
                 }
               },

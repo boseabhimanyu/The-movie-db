@@ -83,6 +83,8 @@ func NewRouter(
 
 	userRepository := mongorepo.NewUserRepository(database)
 	auditRepository := mongorepo.NewAuditRepository(database)
+	movieRepository := mongorepo.NewMovieRepository(database)
+	showRepository := mongorepo.NewShowRepository(database)
 
 	settingsRepository := mongorepo.NewApplicationSettingsRepository(database)
 	settingsService := services.NewSettingsService(settingsRepository, cfg)
@@ -96,6 +98,14 @@ func NewRouter(
 	emailService := services.NewEmailService(cfg)
 	streamingClient := streaming.NewClient(cfg.StreamingAPIKey, cfg.StreamingAPIHost)
 	streamingRepository := mongorepo.NewStreamingRepository(database)
+
+	auditService := services.NewAuditService(
+		auditRepository,
+		userRepository,
+		movieRepository,
+		showRepository,
+		cfg.AuditLogsEnabled,
+	)
 
 	emailVerificationService := services.NewEmailVerificationService(
 		userRepository,
@@ -112,6 +122,7 @@ func NewRouter(
 		settingsService,
 		totpService,
 		emailVerificationService,
+		auditService,
 		cfg,
 	)
 
@@ -177,8 +188,6 @@ func NewRouter(
 	traktClient := trakt.NewClient(cfg.TraktClientID)
 	fanartClient := fanart.NewClient(cfg.FanartAPIKey)
 
-	movieRepository := mongorepo.NewMovieRepository(database)
-	showRepository := mongorepo.NewShowRepository(database)
 	personRepository := mongorepo.NewPersonRepository(database)
 	personService := services.NewPersonService(traktClient, personRepository, cfg)
 	personHandler := handler.NewPersonHandler(personService)
@@ -203,14 +212,6 @@ func NewRouter(
 		traktClient,
 		fanartClient,
 		cfg,
-	)
-
-	auditService := services.NewAuditService(
-		auditRepository,
-		userRepository,
-		movieRepository,
-		showRepository,
-		cfg.AuditLogsEnabled,
 	)
 
 	reviewService := services.NewReviewService(

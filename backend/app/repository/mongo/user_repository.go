@@ -695,5 +695,9 @@ func (r *UserRepository) SelfDelete(
 		return apperrors.ErrUserNotFound
 	}
 
+	user.Username = maskedUsername
+	user.Email = maskedEmail
+	user.AccountStatus = models.AccountStatusDeleted
+
 	return nil
 }

@@ -20,6 +20,7 @@ type AuditAction =
   | "admin.user.status_changed"
   | "admin.user.password_reset"
   | "admin.user.2fa_reset"
+  | "user.self_deleted"
   | "review.deleted"
   | "moderation.word_blocked";
 
@@ -86,6 +87,10 @@ const ACTION_META: Record<
     label: "2FA Reset",
     badge: "bg-sky-50 text-sky-700 border-sky-200",
   },
+  "user.self_deleted": {
+    label: "User Self-Deleted",
+    badge: "bg-red-50 text-red-700 border-red-200",
+  },
   "review.deleted": {
     label: "Review Deleted",
     badge: "bg-rose-50 text-rose-700 border-rose-200",
@@ -94,6 +99,7 @@ const ACTION_META: Record<
     label: "Blocked Word Triggered",
     badge: "bg-orange-50 text-orange-700 border-orange-200",
   },
+  
 };
 
 const ACTION_OPTIONS: { value: "" | AuditAction; label: string }[] = [
@@ -102,6 +108,7 @@ const ACTION_OPTIONS: { value: "" | AuditAction; label: string }[] = [
   { value: "admin.user.status_changed", label: "Status Changed" },
   { value: "admin.user.password_reset", label: "Password Reset" },
   { value: "admin.user.2fa_reset", label: "2FA Reset" },
+  { value: "user.self_deleted", label: "Self-Deleted" },
   { value: "review.deleted", label: "Review Deleted" },
   { value: "moderation.word_blocked", label: "Word Blocked" },
 ];
@@ -150,10 +157,14 @@ function resolveTargetDisplay(log: AuditLogItem): {
     const cleanName =
       targetUsername ||
       (!isRawId(log.target.label) ? log.target.label!.replace(/^@/, "") : "User");
+    const isDeletedAccount = log.action === "user.self_deleted";
+
     return {
       badge: "User",
       text: `@${cleanName}`,
-      href: targetUsername
+      href: isDeletedAccount
+        ? null
+        : targetUsername
         ? `/users/${encodeURIComponent(targetUsername)}`
         : log.target.id
         ? `/dashboard/customers/${encodeURIComponent(log.target.id)}`
@@ -524,15 +535,21 @@ export default function AuditLogsManager() {
                             {log.actor.type}
                           </span>
                           {hasActorUsername ? (
-                            <Link
-                              href={`/users/${encodeURIComponent(log.actor.username)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
-                            >
-                              @{log.actor.username}
-                              <ExternalLink size={11} />
-                            </Link>
+                            log.action === "user.self_deleted" ? (
+                              <span className="font-mono font-medium text-slate-700">
+                                @{log.actor.username}
+                              </span>
+                            ) : (
+                              <Link
+                                href={`/users/${encodeURIComponent(log.actor.username)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
+                              >
+                                @{log.actor.username}
+                                <ExternalLink size={11} />
+                              </Link>
+                            )
                           ) : (
                             <span className="font-medium text-slate-500">
                               Deleted User
@@ -598,6 +615,13 @@ export default function AuditLogsManager() {
                               ? `By @${reviewAuthorUsername} • `
                               : ""}
                             Rating {String(log.metadata?.rating ?? "—")}/10
+                          </span>
+                        ) : log.action === "user.self_deleted" ? (
+                          <span className="text-slate-600">
+                            Purged {Number(log.metadata?.reviewsDeleted ?? 0)}{" "}
+                            reviews,{" "}
+                            {Number(log.metadata?.bookmarksDeleted ?? 0)}{" "}
+                            bookmarks
                           </span>
                         ) : (
                           <span className="text-slate-400">
@@ -723,17 +747,23 @@ export default function AuditLogsManager() {
                   </p>
                   <div className="mt-1 flex items-center justify-between gap-2">
                     {hasActorUsername ? (
-                      <Link
-                        href={`/users/${encodeURIComponent(selectedLog.actor.username)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-indigo-600 hover:underline"
-                      >
-                        <span className="truncate">
+                      selectedLog.action === "user.self_deleted" ? (
+                        <span className="truncate font-mono text-sm font-semibold text-slate-800">
                           @{selectedLog.actor.username}
                         </span>
-                        <ExternalLink size={13} className="shrink-0" />
-                      </Link>
+                      ) : (
+                        <Link
+                          href={`/users/${encodeURIComponent(selectedLog.actor.username)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-indigo-600 hover:underline"
+                        >
+                          <span className="truncate">
+                            @{selectedLog.actor.username}
+                          </span>
+                          <ExternalLink size={13} className="shrink-0" />
+                        </Link>
+                      )
                     ) : (
                       <span className="truncate text-sm font-semibold text-slate-700">
                         Deleted User
@@ -934,6 +964,28 @@ export default function AuditLogsManager() {
                                 </span>
                               )
                             )}
+                        </div>
+                      </div>
+                    ) : selectedLog.action === "user.self_deleted" ? (
+                      <div className="mt-1.5 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
+                        <p className="text-slate-600">
+                          Customer initiated permanent self-service account
+                          deletion. All personal data, credentials, and active
+                          sessions were scrubbed.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-800">
+                            Reviews Deleted:{" "}
+                            <span className="font-mono font-semibold">
+                              {Number(selectedLog.metadata.reviewsDeleted ?? 0)}
+                            </span>
+                          </span>
+                          <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-800">
+                            Bookmarks Deleted:{" "}
+                            <span className="font-mono font-semibold">
+                              {Number(selectedLog.metadata.bookmarksDeleted ?? 0)}
+                            </span>
+                          </span>
                         </div>
                       </div>
                     ) : null}

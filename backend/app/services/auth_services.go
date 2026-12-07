@@ -31,6 +31,7 @@ type AuthService struct {
 	settingsService          *SettingsService
 	totpService              *TOTPService
 	emailVerificationService *EmailVerificationService
+	auditService             *AuditService
 	config                   config.Config
 }
 
@@ -42,6 +43,7 @@ func NewAuthService(
 	settingsService *SettingsService,
 	totpService *TOTPService,
 	emailVerificationService *EmailVerificationService,
+	auditService *AuditService,
 	cfg config.Config,
 ) *AuthService {
 	return &AuthService{
@@ -52,6 +54,7 @@ func NewAuthService(
 		settingsService:          settingsService,
 		totpService:              totpService,
 		emailVerificationService: emailVerificationService,
+		auditService:             auditService,
 		config:                   cfg,
 	}
 }
@@ -930,16 +933,22 @@ func (s *AuthService) SelfDeleteAccount(
 	}
 
 	// 3. Delete all reviews and bookmarks owned by this user.
+	var reviewsDeleted int64
 	if s.reviewRepository != nil {
-		if _, err := s.reviewRepository.DeleteAllByUserID(ctx, userID); err != nil {
+		deleted, err := s.reviewRepository.DeleteAllByUserID(ctx, userID)
+		if err != nil {
 			return err
 		}
+		reviewsDeleted = deleted
 	}
 
+	var bookmarksDeleted int64
 	if s.bookmarkRepository != nil {
-		if _, err := s.bookmarkRepository.DeleteAllByUserID(ctx, userID); err != nil {
+		deleted, err := s.bookmarkRepository.DeleteAllByUserID(ctx, userID)
+		if err != nil {
 			return err
 		}
+		bookmarksDeleted = deleted
 	}
 
 	// 4. Revoke all active refresh tokens across all sessions/devices.
@@ -950,5 +959,20 @@ func (s *AuthService) SelfDeleteAccount(
 	}
 
 	// 5. Scrub PII and credentials from the user document (tombstone record).
-	return s.userRepository.SelfDelete(ctx, user)
+	if err := s.userRepository.SelfDelete(ctx, user); err != nil {
+		return err
+	}
+
+	// 6. Record PII-safe audit entry using the masked tombstone username.
+	if s.auditService != nil {
+		s.auditService.LogUserSelfDeleted(
+			ctx,
+			user.ID.Hex(),
+			user.Username,
+			reviewsDeleted,
+			bookmarksDeleted,
+		)
+	}
+
+	return nil
 }

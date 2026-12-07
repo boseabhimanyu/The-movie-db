@@ -15,6 +15,9 @@ const (
 	AuditActionAdminUserPasswordReset AuditAction = "admin.user.password_reset"
 	AuditActionAdminUser2FAReset      AuditAction = "admin.user.2fa_reset"
 
+	// Customer Self-Service Account Actions
+	AuditActionUserSelfDeleted AuditAction = "user.self_deleted"
+
 	// Review Deletion (excludes spoiler-only updates)
 	AuditActionReviewDeleted AuditAction = "review.deleted"
 

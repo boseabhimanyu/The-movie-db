@@ -396,3 +396,42 @@ func (s *AuditService) hydrateAuditLogs(ctx context.Context, logs []*models.Audi
 		}
 	}
 }
+
+// LogUserSelfDeleted records a customer self-service account deletion using the
+// scrubbed tombstone handle so no pre-deletion PII is persisted in audit logs.
+func (s *AuditService) LogUserSelfDeleted(
+	ctx context.Context,
+	userID string,
+	maskedUsername string,
+	reviewsDeleted int64,
+	bookmarksDeleted int64,
+) {
+	if !s.enabled {
+		return
+	}
+
+	cleanID := strings.TrimSpace(userID)
+	cleanUsername := strings.TrimSpace(maskedUsername)
+
+	entry := &models.AuditLog{
+		Action: models.AuditActionUserSelfDeleted,
+		Actor: models.AuditActor{
+			ID:       cleanID,
+			Username: cleanUsername,
+			Type:     models.AuditActorUser,
+		},
+		Target: models.AuditTarget{
+			ID:    cleanID,
+			Type:  models.AuditTargetUser,
+			Label: "@" + cleanUsername,
+		},
+		Metadata: map[string]any{
+			"reviewsDeleted":   reviewsDeleted,
+			"bookmarksDeleted": bookmarksDeleted,
+		},
+	}
+
+	if err := s.auditRepository.Insert(ctx, entry); err != nil {
+		log.Printf("[audit] failed to log user self-deletion (user=%s): %v", cleanID, err)
+	}
+}
