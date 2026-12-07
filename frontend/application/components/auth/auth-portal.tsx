@@ -381,12 +381,13 @@ useEffect(() => {
   return (
     <div className="relative flex min-h-screen w-full bg-zinc-950 text-zinc-100 selection:bg-amber-400 selection:text-zinc-950">
       {GOOGLE_CLIENT_ID && (
-        <Script
-          src="https://accounts.google.com/gsi/client"
-          strategy="afterInteractive"
-          onLoad={() => setGisLoaded(true)}
-        />
-      )}
+  <Script
+    id="google-gsi-script"
+    src="https://accounts.google.com/gsi/client"
+    strategy="afterInteractive"
+    onLoad={() => setGisLoaded(true)}
+  />
+)}
 
       {/* Ambient background glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">

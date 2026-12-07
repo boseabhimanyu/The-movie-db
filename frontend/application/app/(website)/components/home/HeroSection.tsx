@@ -67,6 +67,7 @@ export default function HeroSection({
   const [loadedLogos, setLoadedLogos] = useState<Record<string, boolean>>({});
   const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
   const [failedBgs, setFailedBgs] = useState<Record<string, boolean>>({});
+  const [imgAlign, setImgAlign] = useState<Record<string, string>>({});
 
   const poolSignature = useMemo(
     () => items.map((item) => `${item.type}-${item.id}`).join("|"),
@@ -115,8 +116,16 @@ export default function HeroSection({
       {/* 1. Persistent Backdrop Stack: All 5 backdrops mounted once for 0ms crossfading */}
       <div className="absolute inset-0 bg-zinc-950">
         {items.map((item, idx) => {
-          const rawBg = item.backdropUrl || item.posterUrl;
-          const bg = rawBg && !failedBgs[rawBg] ? rawBg : undefined;
+          const validBackdrop =
+            item.backdropUrl && !failedBgs[item.backdropUrl]
+              ? item.backdropUrl
+              : undefined;
+          const validPoster =
+            item.posterUrl && !failedBgs[item.posterUrl]
+              ? item.posterUrl
+              : undefined;
+          const isPosterFallback = !validBackdrop && Boolean(validPoster);
+          const bg = validBackdrop || validPoster;
           const isActive = idx === safeIndex;
 
           return (
@@ -127,19 +136,59 @@ export default function HeroSection({
                 isActive ? "opacity-100" : "pointer-events-none opacity-0"
               }`}
             >
-              {bg ? (
+              {bg && isPosterFallback ? (
+                /* Poster-only fallback: blurred ambient fill + uncropped right-aligned poster */
+                <>
+                  <img
+                    src={bg}
+                    alt=""
+                    aria-hidden="true"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full scale-110 object-cover object-top opacity-35 blur-2xl"
+                  />
+                  <div className="mx-auto flex h-full max-w-7xl items-center justify-end px-4 sm:px-6 lg:px-8">
+                    <img
+                      src={bg}
+                      alt={item.title}
+                      fetchPriority={idx === 0 ? "high" : "low"}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedBgs((prev) =>
+                          prev[bg] ? prev : { ...prev, [bg]: true },
+                        )
+                      }
+                      className="hidden h-[82%] w-auto rounded-2xl border border-white/15 object-contain object-top shadow-2xl md:block"
+                    />
+                  </div>
+                </>
+              ) : bg ? (
+                /* Wide landscape backdrop with automatic focal alignment based on image aspect ratio */
                 <img
                   src={bg}
                   alt={item.title}
                   fetchPriority={idx === 0 ? "high" : "low"}
                   decoding="async"
                   referrerPolicy="no-referrer"
+                  onLoad={(e) => {
+                    const { naturalWidth, naturalHeight } = e.currentTarget;
+                    if (!naturalWidth || !naturalHeight) return;
+                    const ratio = naturalWidth / naturalHeight;
+                    const align =
+                      ratio < 1.85 ? "object-[center_15%]" : "object-[center_35%]";
+                    setImgAlign((prev) =>
+                      prev[bg] === align ? prev : { ...prev, [bg]: align },
+                    );
+                  }}
                   onError={() =>
                     setFailedBgs((prev) =>
                       prev[bg] ? prev : { ...prev, [bg]: true },
                     )
                   }
-                  className="h-full w-full object-cover object-center opacity-80"
+                  className={`h-full w-full object-cover opacity-80 ${
+                    imgAlign[bg] ?? "object-[center_25%]"
+                  }`}
                 />
               ) : (
                 <ArtworkPlaceholder
