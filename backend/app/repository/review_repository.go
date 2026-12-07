@@ -25,5 +25,6 @@ type ReviewRepository interface {
 	GetUserStats(ctx context.Context, userID string) (int64, float64, error)
 	ToggleHelpful(ctx context.Context, reviewID, userID string) (*models.Review, bool, error)
 	DeleteByID(ctx context.Context, reviewID string) error
+	DeleteAllByUserID(ctx context.Context, userID string) (int64, error)
 	SetSpoiler(ctx context.Context, reviewID string, isSpoiler bool) (*models.Review, error)
 }

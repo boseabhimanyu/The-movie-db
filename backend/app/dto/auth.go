@@ -77,3 +77,9 @@ type ResetPasswordRequest struct {
 type GoogleLoginRequest struct {
 	IDToken string `json:"idToken" binding:"required"`
 }
+
+type SelfDeleteAccountRequest struct {
+	Password     string `json:"password"`
+	Code         string `json:"code"`
+	Confirmation string `json:"confirmation" binding:"required"`
+}

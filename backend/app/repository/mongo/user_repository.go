@@ -153,6 +153,9 @@ func (r *UserRepository) FindByUsername(
 		ctx,
 		bson.M{
 			"username": username,
+			"account_status": bson.M{
+				"$ne": models.AccountStatusDeleted,
+			},
 		},
 	).Decode(&user)
 
@@ -386,7 +389,12 @@ func (r *UserRepository) FindByPhone(
 
 	err := r.collection.FindOne(
 		ctx,
-		bson.M{"phone": phone},
+		bson.M{
+			"phone": phone,
+			"account_status": bson.M{
+				"$ne": models.AccountStatusDeleted,
+			},
+		},
 	).Decode(&user)
 
 	if errors.Is(err, mongo.ErrNoDocuments) {
@@ -410,6 +418,9 @@ func (r *UserRepository) FindByAnyEmail(
 	var user models.User
 
 	filter := bson.M{
+		"account_status": bson.M{
+			"$ne": models.AccountStatusDeleted,
+		},
 		"$or": bson.A{
 			bson.M{"email": email},
 		},
@@ -438,6 +449,9 @@ func (r *UserRepository) FindByLoginIdentifier(
 	var user models.User
 
 	filter := bson.M{
+		"account_status": bson.M{
+			"$ne": models.AccountStatusDeleted,
+		},
 		"$or": bson.A{
 			bson.M{"username": identifier},
 			bson.M{"email": identifier},
@@ -465,7 +479,11 @@ func (r *UserRepository) ListCustomers(
 	ctx, cancel := context.WithTimeout(ctx, databaseTimeout)
 	defer cancel()
 
-	filter := bson.M{}
+	filter := bson.M{
+		"account_status": bson.M{
+			"$ne": models.AccountStatusDeleted,
+		},
+	}
 
 	switch strings.ToLower(strings.TrimSpace(listFilter.Role)) {
 	case string(models.RoleAdmin):
@@ -601,6 +619,74 @@ func (r *UserRepository) UpdateAvatar(
 		bson.M{"_id": objectID},
 		update,
 	)
+	if err != nil {
+		return err
+	}
+
+	if result.MatchedCount == 0 {
+		return apperrors.ErrUserNotFound
+	}
+
+	return nil
+}
+
+// SelfDelete scrubs all PII and credentials from the user document while retaining
+// a de-identified tombstone record for deletion metrics and unique-index safety.
+func (r *UserRepository) SelfDelete(
+	ctx context.Context,
+	user *models.User,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, databaseTimeout)
+	defer cancel()
+
+	if user == nil || user.ID.IsZero() {
+		return apperrors.ErrUserNotFound
+	}
+
+	now := time.Now().UTC()
+	maskedUsername := user.BuildMaskedUsername()
+	maskedEmail := user.BuildMaskedEmail()
+
+	filter := bson.M{
+		"_id": user.ID,
+		"account_status": bson.M{
+			"$ne": models.AccountStatusDeleted,
+		},
+	}
+
+	update := bson.M{
+		"$set": bson.M{
+			"username":                  maskedUsername,
+			"email":                     maskedEmail,
+			"first_name":                "",
+			"last_name":                 "",
+			"bio":                       "",
+			"country":                   "",
+			"phone":                     "",
+			"gender":                    "",
+			"status":                    false,
+			"account_status":            models.AccountStatusDeleted,
+			"is_profile_public":         false,
+			"password_hash":             "",
+			"two_factor_enabled":        false,
+			"two_factor_secret":         "",
+			"two_factor_pending_secret": "",
+			"backup_code_hashes":        []string{},
+			"email_verified":            false,
+			"deleted_at":                now,
+			"updated_at":                now,
+		},
+		"$unset": bson.M{
+			"avatar":             "",
+			"google_id":          "",
+			"date_of_birth":      "",
+			"last_login_at":      "",
+			"email_verified_at":  "",
+			"refresh_token_hash": "",
+		},
+	}
+
+	result, err := r.collection.UpdateOne(ctx, filter, update)
 	if err != nil {
 		return err
 	}

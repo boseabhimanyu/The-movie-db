@@ -5,9 +5,10 @@ import (
 )
 
 var (
-	ErrEmailAlreadyExists    = errors.New("email already exists")
-	ErrUsernameAlreadyExists = errors.New("username already exists")
-	ErrPhoneAlreadyExists    = errors.New("phone number already exists")
+	ErrEmailAlreadyExists        = errors.New("email already exists")
+	ErrUsernameAlreadyExists     = errors.New("username already exists")
+	ErrPhoneAlreadyExists        = errors.New("phone number already exists")
+	ErrAdminSelfDeleteNotAllowed = errors.New("admin accounts cannot be self-deleted")
 
 	// Validation errors
 	ErrInvalidUserID       = errors.New("invalid user id")

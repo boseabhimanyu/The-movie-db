@@ -55,4 +55,8 @@ type UserRepository interface {
 		userID string,
 		lastLoginAt time.Time,
 	) error
+	SelfDelete(
+		ctx context.Context,
+		user *models.User,
+	) error
 }

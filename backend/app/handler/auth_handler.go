@@ -901,3 +901,74 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 		"message": "password reset successfully. Please sign in with your new password.",
 	})
 }
+
+// SelfDeleteAccount permanently deletes the authenticated customer's reviews and bookmarks,
+// scrubs all personal data from their account, and clears their session cookies.
+func (h *AuthHandler) SelfDeleteAccount(c *gin.Context) {
+	userID := strings.TrimSpace(c.GetString("userID"))
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "unauthorized",
+		})
+		return
+	}
+
+	if strings.EqualFold(strings.TrimSpace(c.GetString("role")), "admin") {
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "admin accounts cannot be self-deleted",
+		})
+		return
+	}
+
+	var req dto.SelfDeleteAccountRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "confirmation text is required",
+		})
+		return
+	}
+
+	err := h.authService.SelfDeleteAccount(
+		c.Request.Context(),
+		userID,
+		&req,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, apperrors.ErrAdminSelfDeleteNotAllowed):
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": err.Error(),
+			})
+
+		case errors.Is(err, apperrors.ErrInvalidUserID),
+			errors.Is(err, apperrors.ErrUserNotFound):
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"error": "unauthorized",
+			})
+
+		case errors.Is(err, apperrors.ErrInvalidPassword):
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"error": "current password is incorrect",
+			})
+
+		case errors.Is(err, apperrors.ErrInvalidTOTPCode),
+			errors.Is(err, apperrors.ErrInvalidBackupCode):
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"error": "invalid two-factor code",
+			})
+
+		default:
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": err.Error(),
+			})
+		}
+
+		return
+	}
+
+	h.clearAuthCookies(c)
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "account deleted successfully",
+	})
+}

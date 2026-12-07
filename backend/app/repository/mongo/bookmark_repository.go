@@ -242,3 +242,25 @@ func (r *BookmarkRepository) List(
 
 	return bookmarks, total, nil
 }
+
+func (r *BookmarkRepository) DeleteAllByUserID(
+	ctx context.Context,
+	userID string,
+) (int64, error) {
+	userObjID, err := bson.ObjectIDFromHex(userID)
+	if err != nil {
+		return 0, err
+	}
+
+	res, err := r.collection.DeleteMany(
+		ctx,
+		bson.M{
+			"user_id": userObjID,
+		},
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	return res.DeletedCount, nil
+}

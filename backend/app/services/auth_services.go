@@ -26,6 +26,8 @@ import (
 type AuthService struct {
 	userRepository           repository.UserRepository
 	refreshTokenRepository   repository.RefreshTokenRepository
+	reviewRepository         repository.ReviewRepository
+	bookmarkRepository       repository.BookmarkRepository
 	settingsService          *SettingsService
 	totpService              *TOTPService
 	emailVerificationService *EmailVerificationService
@@ -35,6 +37,8 @@ type AuthService struct {
 func NewAuthService(
 	userRepository repository.UserRepository,
 	refreshTokenRepository repository.RefreshTokenRepository,
+	reviewRepository repository.ReviewRepository,
+	bookmarkRepository repository.BookmarkRepository,
 	settingsService *SettingsService,
 	totpService *TOTPService,
 	emailVerificationService *EmailVerificationService,
@@ -43,6 +47,8 @@ func NewAuthService(
 	return &AuthService{
 		userRepository:           userRepository,
 		refreshTokenRepository:   refreshTokenRepository,
+		reviewRepository:         reviewRepository,
+		bookmarkRepository:       bookmarkRepository,
 		settingsService:          settingsService,
 		totpService:              totpService,
 		emailVerificationService: emailVerificationService,
@@ -845,4 +851,104 @@ func (s *AuthService) generateUniqueGoogleUsername(
 	}
 
 	return "", errors.New("unable to generate unique username")
+}
+
+// SelfDeleteAccount permanently deletes a customer's reviews and bookmarks,
+// revokes active refresh tokens, and scrubs all PII from their user record.
+func (s *AuthService) SelfDeleteAccount(
+	ctx context.Context,
+	userID string,
+	req *dto.SelfDeleteAccountRequest,
+) error {
+	if req == nil {
+		return errors.New("self delete request is required")
+	}
+
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return apperrors.ErrInvalidUserID
+	}
+
+	if !strings.EqualFold(strings.TrimSpace(req.Confirmation), "delete account") {
+		return errors.New("please type \"delete account\" to confirm")
+	}
+
+	user, err := s.userRepository.FindByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	if user.IsDeleted() {
+		return apperrors.ErrUserNotFound
+	}
+
+	if user.Role == models.RoleAdmin {
+		return apperrors.ErrAdminSelfDeleteNotAllowed
+	}
+
+	user.PopulateAuthFlags()
+
+	// 1. Verify password when the account has a password set.
+	if user.HasPassword {
+		if req.Password == "" {
+			return apperrors.ErrInvalidPassword
+		}
+		if err := bcrypt.CompareHashAndPassword(
+			[]byte(user.PasswordHash),
+			[]byte(req.Password),
+		); err != nil {
+			return apperrors.ErrInvalidPassword
+		}
+	}
+
+	// 2. Verify 2FA code (TOTP or backup code) when 2FA is enabled.
+	if user.TwoFactorEnabled {
+		code := strings.TrimSpace(req.Code)
+		if code == "" {
+			return apperrors.ErrInvalidTOTPCode
+		}
+
+		if len(code) == 6 {
+			totpEncryptionService, err := s.getTOTPEncryptionService()
+			if err != nil {
+				return err
+			}
+
+			decryptedSecret, err := totpEncryptionService.Decrypt(user.TwoFactorSecret)
+			if err != nil {
+				return apperrors.ErrInvalidTOTPCode
+			}
+
+			if err := s.totpService.VerifyCode(decryptedSecret, code); err != nil {
+				return apperrors.ErrInvalidTOTPCode
+			}
+		} else {
+			if _, err := s.verifyBackupCode(ctx, user, code); err != nil {
+				return apperrors.ErrInvalidTOTPCode
+			}
+		}
+	}
+
+	// 3. Delete all reviews and bookmarks owned by this user.
+	if s.reviewRepository != nil {
+		if _, err := s.reviewRepository.DeleteAllByUserID(ctx, userID); err != nil {
+			return err
+		}
+	}
+
+	if s.bookmarkRepository != nil {
+		if _, err := s.bookmarkRepository.DeleteAllByUserID(ctx, userID); err != nil {
+			return err
+		}
+	}
+
+	// 4. Revoke all active refresh tokens across all sessions/devices.
+	if s.refreshTokenRepository != nil {
+		if err := s.refreshTokenRepository.RevokeAllByUserID(ctx, userID); err != nil {
+			return err
+		}
+	}
+
+	// 5. Scrub PII and credentials from the user document (tombstone record).
+	return s.userRepository.SelfDelete(ctx, user)
 }

@@ -107,6 +107,8 @@ func NewRouter(
 	authService := services.NewAuthService(
 		userRepository,
 		refreshTokenRepository,
+		reviewRepository,
+		bookmarkRepository,
 		settingsService,
 		totpService,
 		emailVerificationService,
@@ -438,6 +440,7 @@ func NewRouter(
 		protected.PATCH("/me", userHandler.UpdateProfile)
 		protected.PATCH("/me/avatar", userHandler.UpdateAvatar)
 		protected.DELETE("/me/avatar", userHandler.DeleteAvatar)
+		protected.POST("/me/delete", authHandler.SelfDeleteAccount)
 		protected.GET("/settings", settingsHandler.GetCustomerSettings)
 		protected.GET("/me", userHandler.Me)
 		protected.POST(

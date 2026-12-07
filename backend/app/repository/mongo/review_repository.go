@@ -422,3 +422,17 @@ func (r *reviewRepository) SetSpoiler(
 
 	return &updated, nil
 }
+
+func (r *reviewRepository) DeleteAllByUserID(ctx context.Context, userID string) (int64, error) {
+	uid, err := bson.ObjectIDFromHex(userID)
+	if err != nil {
+		return 0, err
+	}
+
+	res, err := r.col.DeleteMany(ctx, bson.M{"userId": uid})
+	if err != nil {
+		return 0, err
+	}
+
+	return res.DeletedCount, nil
+}
