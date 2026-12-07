@@ -56,13 +56,14 @@ var (
 	ErrInvalidCSS                 = errors.New("invalid or unsafe CSS")
 
 	// TOTP/2FA
-	ErrInvalidTOTPCode          = errors.New("invalid TOTP code")
-	ErrTwoFactorSetupNotStarted = errors.New("two-factor setup has not been started")
-	ErrTwoFactorNotEnabled      = errors.New("two-factor authentication is not enabled")
-	ErrTwoFactorAlreadyEnabled  = errors.New("two-factor authentication is already enabled")
-	ErrInvalidBackupCode        = errors.New("invalid backup code")
-	ErrTwoFactorResetNotAllowed = errors.New("two-factor reset is not allowed for this user")
-	ErrEmailNotVerified         = errors.New("please verify your email address before enabling two-factor authentication")
+	ErrInvalidTOTPCode           = errors.New("invalid TOTP code")
+	ErrTwoFactorSetupNotStarted  = errors.New("two-factor setup has not been started")
+	ErrTwoFactorNotEnabled       = errors.New("two-factor authentication is not enabled")
+	ErrTwoFactorAlreadyEnabled   = errors.New("two-factor authentication is already enabled")
+	ErrInvalidBackupCode         = errors.New("invalid backup code")
+	ErrTwoFactorResetNotAllowed  = errors.New("two-factor reset is not allowed for this user")
+	ErrEmailNotVerified          = errors.New("please verify your email address before enabling two-factor authentication")
+	ErrTwoFactorChallengeExpired = errors.New("two-factor session expired; please sign in again")
 
 	// Movies & TV Shows
 	ErrInvalidBatchSync = errors.New("invalid batch sync request")

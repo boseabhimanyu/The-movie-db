@@ -578,6 +578,12 @@ func (h *AuthHandler) VerifyTwoFactorLogin(c *gin.Context) {
 		&req,
 	)
 	if err != nil {
+		if errors.Is(err, apperrors.ErrTwoFactorChallengeExpired) {
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"error": "two-factor session expired. please sign in again",
+			})
+			return
+		}
 		if errors.Is(err, apperrors.ErrInvalidTOTPCode) {
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error": "invalid two-factor code",

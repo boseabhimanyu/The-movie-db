@@ -18,6 +18,7 @@ import (
 	"movie-app/repository"
 	"movie-app/validation"
 
+	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 	"google.golang.org/api/idtoken"
 )
@@ -448,6 +449,9 @@ func (s *AuthService) VerifyTwoFactorLogin(
 		s.config.JWTSecret,
 	)
 	if err != nil {
+		if errors.Is(err, jwt.ErrTokenExpired) {
+			return nil, apperrors.ErrTwoFactorChallengeExpired
+		}
 		return nil, apperrors.ErrInvalidTOTPCode
 	}
 
@@ -479,7 +483,6 @@ func (s *AuthService) VerifyTwoFactorLogin(
 		decryptedSecret, err := totpEncryptionService.Decrypt(
 			user.TwoFactorSecret,
 		)
-
 		if err != nil {
 			return nil, apperrors.ErrInvalidTOTPCode
 		}
