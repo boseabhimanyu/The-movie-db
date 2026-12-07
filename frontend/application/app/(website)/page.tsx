@@ -5,6 +5,7 @@ import axios from "axios";
 import PublicPage from "@/components/pages/public-page";
 import type { Page } from "@/lib/types";
 import DefaultHomepage from "./components/default-homepage";
+import BackupCodesWarning from "@/components/dashboard/backup-codes-warning";
 
 type HomepageResponse = {
   page: Page;
@@ -48,9 +49,13 @@ export const metadata: Metadata = {
 export default async function Home() {
   const homepage = await getHomepage();
 
-  if (homepage) {
-    return <PublicPage page={homepage} />;
-  }
+  return (
+    <>
+      <div className="mx-auto max-w-[1280px] px-4 pt-6 sm:px-6 lg:px-8">
+        <BackupCodesWarning />
+      </div>
 
-  return <DefaultHomepage />;
+      {homepage ? <PublicPage page={homepage} /> : <DefaultHomepage />}
+    </>
+  );
 }
