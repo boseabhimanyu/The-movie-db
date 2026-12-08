@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
@@ -11,7 +12,7 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-async function fetchMovie(slug: string): Promise<MovieDetail | null> {
+const fetchMovie = cache(async (slug: string): Promise<MovieDetail | null> => {
   try {
     const res = await fetch(`${API_BASE}/movies/${encodeURIComponent(slug)}`, {
       cache: "no-store",
@@ -23,11 +24,11 @@ async function fetchMovie(slug: string): Promise<MovieDetail | null> {
   } catch {
     return null;
   }
-}
+});
 
 async function fetchInitialReviews(
   slug: string,
-  cookieHeader: string
+  cookieHeader: string,
 ): Promise<MovieReviewsResponse> {
   const fallback: MovieReviewsResponse = {
     stats: {
@@ -54,7 +55,7 @@ async function fetchInitialReviews(
       {
         cache: "no-store",
         headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
-      }
+      },
     );
     if (!res.ok) return fallback;
     const data = await res.json();
@@ -76,13 +77,37 @@ export async function generateMetadata({
   const movie = await fetchMovie(slug);
 
   if (!movie) {
-    return { title: "Movie Not Found" };
+    return {
+      title: "Movie Not Found",
+      robots: { index: false, follow: false },
+    };
   }
 
+  const canonicalSlug = movie.ids?.slug || slug;
+  const title = movie.year ? `${movie.title} (${movie.year})` : movie.title;
+  const description =
+    movie.overview?.trim().slice(0, 160) ||
+    `Details, cast, ratings, and reviews for ${movie.title} on CineDB.`;
+  const ogImage = movie.artwork?.backdrop || movie.artwork?.poster;
+
   return {
-    title: `${movie.title} (${movie.year})`,
-    description:
-      movie.overview || `Details, ratings, and reviews for ${movie.title}.`,
+    title,
+    description,
+    alternates: {
+      canonical: `/movies/${encodeURIComponent(canonicalSlug)}`,
+    },
+    openGraph: {
+      title,
+      description,
+      type: "video.movie",
+      ...(ogImage ? { images: [{ url: ogImage, alt: movie.title }] } : {}),
+    },
+    twitter: {
+      card: ogImage ? "summary_large_image" : "summary",
+      title,
+      description,
+      ...(ogImage ? { images: [ogImage] } : {}),
+    },
   };
 }
 
@@ -100,11 +125,65 @@ export default async function MovieDetailPage({ params }: PageProps) {
     notFound();
   }
 
+  const ratingValue =
+    initialReviews.stats.totalRatings > 0
+      ? initialReviews.stats.averageRating
+      : movie.rating;
+  const ratingCount =
+    initialReviews.stats.totalRatings > 0
+      ? initialReviews.stats.totalRatings
+      : movie.votes;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Movie",
+    name: movie.title,
+    ...(movie.overview ? { description: movie.overview } : {}),
+    ...(movie.artwork?.poster ? { image: movie.artwork.poster } : {}),
+    ...(movie.released ? { datePublished: movie.released } : {}),
+    ...(movie.runtime > 0 ? { duration: `PT${movie.runtime}M` } : {}),
+    ...(movie.genres?.length ? { genre: movie.genres } : {}),
+    ...(movie.certification ? { contentRating: movie.certification } : {}),
+    ...(movie.credits?.directors?.length
+      ? {
+          director: movie.credits.directors.slice(0, 5).map((person) => ({
+            "@type": "Person",
+            name: person.name,
+          })),
+        }
+      : {}),
+    ...(movie.credits?.cast?.length
+      ? {
+          actor: movie.credits.cast.slice(0, 10).map((person) => ({
+            "@type": "Person",
+            name: person.name,
+          })),
+        }
+      : {}),
+    ...(ratingValue > 0 && ratingCount > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(ratingValue.toFixed(1)),
+            bestRating: 10,
+            worstRating: 1,
+            ratingCount,
+          },
+        }
+      : {}),
+  };
+
   return (
-    <MovieDetailClient
-      movie={movie}
-      initialReviews={initialReviews}
-      apiBase={API_BASE}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <MovieDetailClient
+        movie={movie}
+        initialReviews={initialReviews}
+        apiBase={API_BASE}
+      />
+    </>
   );
 }
