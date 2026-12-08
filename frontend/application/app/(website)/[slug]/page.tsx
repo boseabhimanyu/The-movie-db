@@ -1,40 +1,23 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import styles from "./editor-typography.module.css";
 import "../../../styles/page-custom-styles.css";
 import type { Metadata } from "next";
 import { scopePageCss } from "@/lib/scope-page-css";
-
-type Page = {
-  id: string;
-  title: string;
-  content: string;
-  authorId: string;
-  slug: string;
-  visibility: "public" | "registered";
-  createdAt: string;
-  updatedAt: string;
-  css?: string;
-};
+import type { Page } from "@/lib/types";
 
 type PageResponse = {
   page: Page;
 };
-
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
-  const { slug } = await params;
-  const page = await getPage(slug);
-
-  return {
-    title: page ? page.title : "Page Not Found",
-  };
+function formatDate(value: string) {
+  return new Date(value).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
-
-async function getPage(slug: string): Promise<Page | null> {
+const getPage = cache(async (slug: string): Promise<Page | null> => {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
   if (!apiUrl) {
@@ -72,13 +55,35 @@ async function getPage(slug: string): Promise<Page | null> {
 
   const data = (await response.json()) as PageResponse;
   return data.page ?? null;
+});
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const page = await getPage(slug);
+
+  if (!page) {
+    return {
+      title: "Page Not Found",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  return {
+    title: page.title,
+    alternates: {
+      canonical: page.isHomepage ? "/" : `/${encodeURIComponent(page.slug)}`,
+    },
+    ...(page.visibility === "registered"
+      ? { robots: { index: false, follow: false } }
+      : {}),
+  };
 }
 
-function formatDate(value: string) {
-  return new Date(value).toLocaleString();
-}
-
-export default async function Page({
+export default async function CmsPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
@@ -106,12 +111,6 @@ export default async function Page({
               </span>
             )}
           </div>
-
-          {/* <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-zinc-400">
-            <span>Created {formatDate(page.createdAt)}</span>
-            <span className="text-zinc-600">•</span>
-            <span>Updated {formatDate(page.updatedAt)}</span>
-          </div> */}
         </header>
 
         <div
@@ -125,6 +124,15 @@ export default async function Page({
             }}
           />
         </div>
+        <footer className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/10 pt-5 text-xs font-medium text-zinc-400">
+          <span>
+            Created <time dateTime={page.createdAt}>{formatDate(page.createdAt)}</time>
+          </span>
+          <span className="text-zinc-600">•</span>
+          <span>
+            Updated <time dateTime={page.updatedAt}>{formatDate(page.updatedAt)}</time>
+          </span>
+        </footer>
       </article>
     </main>
   );
