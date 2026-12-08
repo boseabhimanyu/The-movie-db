@@ -9,7 +9,9 @@ import {
 } from "react";
 
 import api from "@/lib/api";
-import type { User } from "@/lib/types";
+import type { User, UserAvatar as UserAvatarConfig } from "@/lib/types";
+import UserAvatar from "@/components/UserAvatar";
+import AvatarPickerModal from "@/components/AvatarPickerModal";
 import { useNotification } from "@/components/notifications/notification-provider";
 
 type ProfileFormProps = {
@@ -46,8 +48,7 @@ function formatDateForInput(value?: string | null) {
     return "";
   }
 
-  // ISO date/timestamp:
-  // 1985-08-15T00:00:00Z
+  // ISO date/timestamp: 1985-08-15T00:00:00Z
   const isoMatch = value.match(
     /^(\d{4})-(\d{2})-(\d{2})T/,
   );
@@ -58,8 +59,7 @@ function formatDateForInput(value?: string | null) {
     return `${year}-${month}-${day}`;
   }
 
-  // DD-MM-YYYY:
-  // 15-08-1985
+  // DD-MM-YYYY: 15-08-1985
   const dmyMatch = value.match(
     /^(\d{2})-(\d{2})-(\d{4})$/,
   );
@@ -77,6 +77,7 @@ export default function ProfileForm({
   user,
 }: ProfileFormProps) {
   const { showNotification } = useNotification();
+  const isGoogleAccount = Boolean(user.isGoogleAccount);
 
   const [firstName, setFirstName] = useState(
     user.firstName ?? "",
@@ -117,14 +118,11 @@ export default function ProfileForm({
   const [countriesLoading, setCountriesLoading] =
     useState(false);
 
-  const [profilePic, setProfilePic] = useState(
-    user.profilePic ?? "",
+  const [avatar, setAvatar] = useState<UserAvatarConfig | null>(
+    user.avatar ?? null,
   );
 
-  const [profileImageLoading, setProfileImageLoading] =
-    useState(false);
-
-  const [showProfileImage, setShowProfileImage] =
+  const [avatarModalOpen, setAvatarModalOpen] =
     useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -166,23 +164,31 @@ export default function ProfileForm({
       const apiDateOfBirth =
         formatDateForApi(dateOfBirth);
 
+      const payload: Record<string, unknown> = {
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        username: username.trim(),
+        phone: phone.trim(),
+        dateOfBirth: apiDateOfBirth,
+        country: country.trim(),
+        bio: bio.trim(),
+      };
+
+      if (!isGoogleAccount) {
+        payload.email = email.trim();
+      }
+
       const response = await api.patch(
         "/auth/me",
-        {
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          username: username.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          dateOfBirth: apiDateOfBirth,
-          country: country.trim(),
-          bio: bio.trim(),
-        },
+        payload,
       );
 
       if (response.data?.user) {
         setBio(response.data.user.bio ?? "");
         setCountry(response.data.user.country ?? "");
+        if (response.data.user.email) {
+          setEmail(response.data.user.email);
+        }
       }
 
       showNotification(
@@ -209,191 +215,69 @@ export default function ProfileForm({
     }
   }
 
-  async function handleProfileImageUpload(
-    event: ChangeEvent<HTMLInputElement>,
-  ) {
-    const file = event.target.files?.[0];
-
-    if (!file) {
-      return;
-    }
-
-    const formData = new FormData();
-
-    formData.append("profile_pic", file);
-
-    setProfileImageLoading(true);
-
-    try {
-      const response = await api.patch(
-        "/auth/me/image",
-        formData,
-      );
-
-      showNotification(
-        response.data?.message ??
-          "Profile picture updated successfully.",
-        "success",
-      );
-
-      // Refresh the page so /auth/me provides the
-      // newly saved profilePic.
-      window.location.reload();
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        showNotification(
-          error.response?.data?.message ??
-            error.response?.data?.error ??
-            "Unable to update profile picture.",
-          "error",
-        );
-      } else {
-        showNotification(
-          "Unable to connect to the server.",
-          "error",
-        );
-      }
-    } finally {
-      setProfileImageLoading(false);
-
-      // Allow selecting the same file again.
-      event.target.value = "";
-    }
-  }
-
-  async function handleProfileImageRemove() {
-    if (!profilePic) {
-      return;
-    }
-
-    setProfileImageLoading(true);
-
-    try {
-      const response = await api.delete("/auth/me/image");
-
-      setProfilePic("");
-      setShowProfileImage(false);
-
-      showNotification(
-        response.data?.message ??
-          "Profile picture removed successfully.",
-        "success",
-      );
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        showNotification(
-          error.response?.data?.message ??
-            error.response?.data?.error ??
-            "Unable to remove profile picture.",
-          "error",
-        );
-      } else {
-        showNotification(
-          "Unable to connect to the server.",
-          "error",
-        );
-      }
-    } finally {
-      setProfileImageLoading(false);
-    }
-  }
+  const displayName =
+    [firstName, lastName].filter(Boolean).join(" ") || username || "Member";
 
   return (
     <>
+      <AvatarPickerModal
+        open={avatarModalOpen}
+        onClose={() => setAvatarModalOpen(false)}
+        currentAvatar={avatar}
+        displayName={displayName}
+        username={username}
+        onSaved={(updatedUser) => {
+          setAvatar(updatedUser?.avatar ?? null);
+        }}
+      />
+
       <form
         onSubmit={handleSubmit}
         className="glass rounded-3xl p-4 sm:p-5 lg:p-6"
       >
-        {/* Profile Picture */}
-
+        {/* Avatar */}
         <section className="mb-6">
-  <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-    <div className="h-24 w-24 shrink-0 overflow-hidden rounded-full border border-white/80 bg-white/60 shadow-[0_8px_24px_rgba(31,38,135,0.08)]">
-      {profilePic ? (
-        <button
-          type="button"
-          onClick={() => setShowProfileImage(true)}
-          className="block h-full w-full cursor-zoom-in"
-          aria-label="View profile picture"
-        >
-          <img
-            src={`${process.env.NEXT_PUBLIC_API_URL?.replace(
-              "/api/v1",
-              "",
-            )}/${profilePic}`}
-            alt={`${firstName} ${lastName}`}
-            className="h-full w-full object-cover transition-transform duration-200 hover:scale-105"
-          />
-        </button>
-      ) : (
-        <div className="flex h-full w-full items-center justify-center text-2xl font-semibold text-zinc-500">
-          {firstName.charAt(0)}
-          {lastName.charAt(0)}
-        </div>
-      )}
-    </div>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <div className="h-24 w-24 shrink-0 overflow-hidden rounded-full border border-white/80 bg-white/60 shadow-[0_8px_24px_rgba(31,38,135,0.08)]">
+              <UserAvatar
+                avatar={avatar}
+                name={displayName}
+                username={username}
+                size="lg"
+                className="h-full w-full"
+              />
+            </div>
 
-    <div>
-      <h2 className="text-base font-semibold">
-        Profile picture
-      </h2>
+            <div>
+              <h2 className="text-base font-semibold">
+                Avatar
+              </h2>
 
-      <p className="mt-1 text-sm text-zinc-600">
-        Upload a new profile picture.
-      </p>
+              <p className="mt-1 text-sm text-zinc-600">
+                Customize your profile avatar.
+              </p>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2.5">
-        <label
-          htmlFor="profile-picture"
-          className={`inline-flex h-10 cursor-pointer items-center justify-center rounded-xl border border-zinc-300/70 bg-zinc-200/80 px-4 text-zinc-900 shadow-sm transition-colors hover:bg-zinc-300/80 ${
-            profileImageLoading
-              ? "pointer-events-none opacity-60"
-              : ""
-          }`}
-          style={{
-            fontSize: "14px",
-            fontWeight: 500,
-            lineHeight: "14px",
-          }}
-        >
-          {profileImageLoading
-            ? "Updating..."
-            : "Change photo"}
-        </label>
-
-        {profilePic && (
-          <button
-            type="button"
-            onClick={handleProfileImageRemove}
-            disabled={profileImageLoading}
-            className="inline-flex h-10 cursor-pointer items-center justify-center rounded-xl border border-zinc-300/70 bg-zinc-200/80 px-4 text-zinc-900 shadow-sm transition-colors hover:bg-zinc-300/80 disabled:pointer-events-none disabled:opacity-60"
-            style={{
-              fontSize: "14px",
-              fontWeight: 500,
-              lineHeight: "14px",
-            }}
-          >
-            Remove photo
-          </button>
-        )}
-      </div>
-
-      <input
-        id="profile-picture"
-        type="file"
-        accept="image/*"
-        onChange={handleProfileImageUpload}
-        disabled={profileImageLoading}
-        className="hidden"
-      />
-    </div>
-  </div>
-</section>
+              <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAvatarModalOpen(true)}
+                  className="inline-flex h-10 cursor-pointer items-center justify-center rounded-xl border border-zinc-300/70 bg-zinc-200/80 px-4 text-zinc-900 shadow-sm transition-colors hover:bg-zinc-300/80"
+                  style={{
+                    fontSize: "14px",
+                    fontWeight: 500,
+                    lineHeight: "14px",
+                  }}
+                >
+                  {avatar ? "Customize avatar" : "Choose avatar"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <div className="mb-6 h-px bg-white/50" />
 
         {/* Personal Information */}
-
         <section>
           <div className="mb-5">
             <h2 className="text-base font-semibold">
@@ -446,14 +330,21 @@ export default function ProfileForm({
 
             <ProfileField
               id="email"
-              label="Email"
+              label={
+                isGoogleAccount
+                  ? "Email (managed by Google)"
+                  : "Email"
+              }
               type="email"
               value={email}
               autoComplete="email"
               inputMode="email"
-              onChange={(event) =>
-                setEmail(event.target.value)
-              }
+              disabled={isGoogleAccount}
+              onChange={(event) => {
+                if (!isGoogleAccount) {
+                  setEmail(event.target.value);
+                }
+              }}
             />
 
             <ProfileField
@@ -545,7 +436,6 @@ export default function ProfileForm({
         </section>
 
         {/* Actions */}
-
         <div className="mt-6 flex justify-end">
           <button
             type="submit"
@@ -558,43 +448,6 @@ export default function ProfileForm({
           </button>
         </div>
       </form>
-
-      {/* Profile image preview */}
-
-      {showProfileImage && profilePic && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm">
-          <button
-            type="button"
-            aria-label="Close profile picture"
-            onClick={() =>
-              setShowProfileImage(false)
-            }
-            className="absolute inset-0 cursor-default"
-          />
-
-          <div className="relative max-h-[90vh] max-w-[90vw] rounded-3xl border border-white/80 bg-white/40 p-3 shadow-[0_24px_70px_rgba(31,38,135,0.22)] backdrop-blur-2xl">
-            <button
-              type="button"
-              onClick={() =>
-                setShowProfileImage(false)
-              }
-              aria-label="Close"
-              className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/70 text-lg text-zinc-700 shadow-sm backdrop-blur-xl transition hover:bg-white"
-            >
-              ×
-            </button>
-
-            <img
-              src={`${process.env.NEXT_PUBLIC_API_URL?.replace(
-                "/api/v1",
-                "",
-              )}/${profilePic}`}
-              alt={`${firstName} ${lastName}`}
-              className="max-h-[82vh] max-w-[85vw] rounded-2xl object-contain"
-            />
-          </div>
-        </div>
-      )}
     </>
   );
 }
@@ -605,6 +458,7 @@ type ProfileFieldProps = {
   type?: string;
   value: string;
   autoComplete?: string;
+  disabled?: boolean;
   inputMode?:
     | "none"
     | "text"
@@ -625,6 +479,7 @@ function ProfileField({
   type = "text",
   value,
   autoComplete,
+  disabled,
   inputMode,
   onChange,
 }: ProfileFieldProps) {
@@ -644,8 +499,9 @@ function ProfileField({
         value={value}
         autoComplete={autoComplete}
         inputMode={inputMode}
+        disabled={disabled}
         onChange={onChange}
-        className="h-11 rounded-xl border border-white/80 bg-white/60 px-4 text-sm shadow-[0_4px_14px_rgba(31,38,135,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] outline-none backdrop-blur-xl transition placeholder:text-zinc-400 hover:bg-white/65 focus:border-white focus:bg-white/75 focus:shadow-[0_6px_18px_rgba(31,38,135,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] focus:ring-2 focus:ring-white/60"
+        className="h-11 rounded-xl border border-white/80 bg-white/60 px-4 text-sm shadow-[0_4px_14px_rgba(31,38,135,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] outline-none backdrop-blur-xl transition placeholder:text-zinc-400 hover:bg-white/65 focus:border-white focus:bg-white/75 focus:shadow-[0_6px_18px_rgba(31,38,135,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] focus:ring-2 focus:ring-white/60 disabled:cursor-not-allowed disabled:opacity-60"
       />
     </div>
   );
