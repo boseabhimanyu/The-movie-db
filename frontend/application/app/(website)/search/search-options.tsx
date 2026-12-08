@@ -389,7 +389,7 @@ export default function SearchOptions({
           ) : hasActiveFilters ? (
             "Filtered Catalog Results"
           ) : (
-            "Search & Browse CineVault"
+            "Search & Browse CineDB"
           )}
         </h1>
 

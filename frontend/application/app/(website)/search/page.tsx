@@ -146,7 +146,7 @@ export async function generateMetadata({
   const { q } = await searchParams;
   const query = q?.trim() || "";
   return {
-    title: query ? `Search: ${query} | CineVault` : "Search & Browse | CineVault",
+    title: query ? `Search: ${query} | CineDB` : "Search & Browse | CineDB",
   };
 }
 
@@ -239,7 +239,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
             <Clapperboard className="mx-auto h-8 w-8 text-amber-400/80" />
             <p className="mt-3 text-base font-medium text-zinc-300">
               Enter a title or person name above, or pick genres, language, and
-              filters to browse CineVault.
+              filters to browse CineDB.
             </p>
           </div>
         ) : totalCount === 0 ? (

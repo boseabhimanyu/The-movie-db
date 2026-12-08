@@ -29,7 +29,7 @@ export default function MenuFooter({ menu }: { menu: Menu }) {
                 <Film className="h-4.5 w-4.5 stroke-[2.25]" />
               </span>
               <span className="text-lg font-bold tracking-tight">
-                Cine<span className="text-amber-400">Vault</span>
+                Cine<span className="text-amber-400">DB</span>
               </span>
             </Link>
 
@@ -117,7 +117,7 @@ export default function MenuFooter({ menu }: { menu: Menu }) {
 
         {/* Bottom Copyright Bar */}
         <div className="mt-5 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-5 text-xs text-zinc-500 sm:flex-row">
-          <p>© {new Date().getFullYear()} CineVault. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} CineDB. All rights reserved.</p>
           <div className="flex items-center gap-5">
             <Link href="/movies" className="transition hover:text-zinc-300">
               Movies

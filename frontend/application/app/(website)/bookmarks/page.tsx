@@ -142,7 +142,7 @@ export default function BookmarksPage() {
   } = useBookmarks();
 
   useEffect(() => {
-    const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "CineVault";
+    const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "CineDB";
     const displayName = user?.username || user?.firstName;
 
     document.title = displayName

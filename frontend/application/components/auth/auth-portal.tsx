@@ -216,8 +216,8 @@ useEffect(() => {
 
   if (!googleId || !container) return;
 
-  const win = window as Window & { __cinevaultGisInitialized?: boolean };
-  if (!win.__cinevaultGisInitialized) {
+  const win = window as Window & { __cinedbGisInitialized?: boolean };
+  if (!win.__cinedbGisInitialized) {
     googleId.initialize({
       client_id: GOOGLE_CLIENT_ID,
       callback: (response: GoogleCredentialResponse) => {
@@ -226,7 +226,7 @@ useEffect(() => {
       auto_select: false,
       cancel_on_tap_outside: true,
     });
-    win.__cinevaultGisInitialized = true;
+    win.__cinedbGisInitialized = true;
   }
 
   container.innerHTML = "";
@@ -416,7 +416,7 @@ useEffect(() => {
               <Film className="h-5 w-5 stroke-[2.25]" />
             </span>
             <span className="text-xl font-bold tracking-tight">
-              Cine<span className="text-amber-400">Vault</span>
+              Cine<span className="text-amber-400">DB</span>
             </span>
           </Link>
         </div>
@@ -481,7 +481,7 @@ useEffect(() => {
               <Film className="h-5 w-5 stroke-[2.25]" />
             </span>
             <span className="text-lg font-bold tracking-tight text-white">
-              Cine<span className="text-amber-400">Vault</span>
+              Cine<span className="text-amber-400">DB</span>
             </span>
           </Link>
 

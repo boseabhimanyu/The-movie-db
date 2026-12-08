@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "My Bookmarks", // Renders as "My Bookmarks | CineVault" initially
+  title: "My Bookmarks", // Renders as "My Bookmarks | CineDB" initially
   description: "View and manage your saved movies and TV shows watchlist.",
   robots: {
     index: false,

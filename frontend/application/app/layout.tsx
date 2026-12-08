@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME || "CineVault";
+const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME || "CineDB";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
 export const metadata: Metadata = {

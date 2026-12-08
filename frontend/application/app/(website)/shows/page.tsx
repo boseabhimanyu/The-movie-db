@@ -8,7 +8,7 @@ import {
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "TV Shows", // Renders as "TV Shows | CineVault"
+  title: "TV Shows", // Renders as "TV Shows | CineDB"
   description:
     "Discover trending and popular TV series, filter by country or genre, and track your favorite shows.",
 };

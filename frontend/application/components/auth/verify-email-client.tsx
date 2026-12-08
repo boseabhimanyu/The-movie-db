@@ -103,7 +103,7 @@ export default function VerifyEmailClient({
           <Film className="h-5 w-5 stroke-[2.25]" />
         </span>
         <span className="text-lg font-bold tracking-tight">
-          Cine<span className="text-amber-400">Vault</span>
+          Cine<span className="text-amber-400">DB</span>
         </span>
       </Link>
 
@@ -138,7 +138,7 @@ export default function VerifyEmailClient({
                 href={isLoggedIn ? "/" : "/login"}
                 className="flex h-12 w-full items-center justify-center rounded-xl bg-amber-400 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-amber-500/15 transition hover:bg-amber-300"
               >
-                {isLoggedIn ? "Continue to CineVault" : "Sign in to your account"}
+                {isLoggedIn ? "Continue to CineDB" : "Sign in to your account"}
               </Link>
             </div>
           </div>

@@ -88,7 +88,7 @@ export default function HeroSection({
           <div className="max-w-2xl space-y-4">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1 text-xs font-medium text-amber-300">
               <Sparkles className="h-3.5 w-3.5" />
-              CineVault Discovery
+              CineDB Discovery
             </span>
             <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl">
               Curated Cinema &amp; Series, Across Every Region.

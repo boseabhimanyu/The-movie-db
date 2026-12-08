@@ -75,7 +75,7 @@ export default function ForgotPasswordClient() {
           <Film className="h-5 w-5 stroke-[2.25]" />
         </span>
         <span className="text-lg font-bold tracking-tight">
-          Cine<span className="text-amber-400">Vault</span>
+          Cine<span className="text-amber-400">DB</span>
         </span>
       </Link>
 
