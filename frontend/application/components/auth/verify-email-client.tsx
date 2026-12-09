@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import api from "@/lib/api";
+import CineDBLogo from "../CineDBLogo";
 
 interface VerifyEmailClientProps {
   token: string;
@@ -95,17 +96,7 @@ export default function VerifyEmailClient({
       </div>
 
       {/* Brand Header */}
-      <Link
-        href="/"
-        className="relative z-10 mb-8 inline-flex items-center gap-2.5 text-white transition hover:opacity-90"
-      >
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-zinc-950 shadow-lg shadow-amber-500/20">
-          <Film className="h-5 w-5 stroke-[2.25]" />
-        </span>
-        <span className="text-lg font-bold tracking-tight">
-          Cine<span className="text-amber-400">DB</span>
-        </span>
-      </Link>
+     <CineDBLogo size="md" instanceId="verify-email" className="mb-8" />
 
       {/* Card */}
       <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/10 bg-zinc-900/80 p-7 text-center shadow-2xl shadow-black/60 backdrop-blur-2xl sm:p-9">

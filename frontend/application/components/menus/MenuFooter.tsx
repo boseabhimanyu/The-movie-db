@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Film } from "lucide-react";
 import MenuLink from "./MenuLink";
 import type { Menu } from "./menu-types";
+import CineDBLogo from "../CineDBLogo";
 
 export default function MenuFooter({ menu }: { menu: Menu }) {
   const activeGroups =
@@ -21,17 +22,7 @@ export default function MenuFooter({ menu }: { menu: Menu }) {
         <div className="grid gap-10 lg:grid-cols-12">
           {/* Brand Column */}
           <div className="space-y-4 lg:col-span-4">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2.5 text-white transition hover:opacity-90"
-            >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-zinc-950 shadow-md shadow-amber-500/20">
-                <Film className="h-4.5 w-4.5 stroke-[2.25]" />
-              </span>
-              <span className="text-lg font-bold tracking-tight">
-                Cine<span className="text-amber-400">DB</span>
-              </span>
-            </Link>
+            <CineDBLogo size="md" instanceId="footer" />
 
             <p className="max-w-sm text-sm leading-relaxed text-zinc-400">
               Discover trending cinema and television across global regions,

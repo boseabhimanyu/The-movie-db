@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import api from "@/lib/api";
+import CineDBLogo from "../CineDBLogo";
 
 export type AuthMode = "login" | "register";
 
@@ -408,17 +409,7 @@ useEffect(() => {
 
         {/* Brand Header */}
         <div className="relative z-10">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-3 text-white transition hover:opacity-90"
-          >
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-zinc-950 shadow-lg shadow-amber-500/20">
-              <Film className="h-5 w-5 stroke-[2.25]" />
-            </span>
-            <span className="text-xl font-bold tracking-tight">
-              Cine<span className="text-amber-400">DB</span>
-            </span>
-          </Link>
+          <CineDBLogo size="md" />
         </div>
 
         {/* Editorial Copy */}
@@ -476,14 +467,7 @@ useEffect(() => {
       <section className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8 lg:justify-start lg:pt-14 lg:pb-16">
         {/* Mobile Brand Header */}
         <div className="mb-8 flex w-full max-w-lg items-center justify-between lg:hidden">
-          <Link href="/" className="inline-flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-zinc-950">
-              <Film className="h-5 w-5 stroke-[2.25]" />
-            </span>
-            <span className="text-lg font-bold tracking-tight text-white">
-              Cine<span className="text-amber-400">DB</span>
-            </span>
-          </Link>
+          <CineDBLogo size="md" />
 
           <Link
             href="/"

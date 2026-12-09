@@ -25,6 +25,8 @@ import api from "@/lib/api";
 import { useAuth } from "@/app/context/AuthContext";
 import type { User } from "@/lib/types";
 import UserAvatar from "@/components/UserAvatar";
+import CineDBLogo from "@/components/CineDBLogo";
+
 type StorefrontNavbarProps = {
   initialUser?: User | null;
 };
@@ -173,17 +175,7 @@ export default function StorefrontNavbar({
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         {/* Left: Brand + Primary Catalog Links */}
         <div className="flex items-center gap-7">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2.5 text-white transition hover:opacity-90"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-zinc-950 shadow-md shadow-amber-500/20">
-              <Film className="h-4.5 w-4.5 stroke-[2.25]" />
-            </span>
-            <span className="text-lg font-bold tracking-tight">
-              Cine<span className="text-amber-400">DB</span>
-            </span>
-          </Link>
+         <CineDBLogo size="md" instanceId="footer" />
 
           <nav
             aria-label="Primary storefront navigation"
