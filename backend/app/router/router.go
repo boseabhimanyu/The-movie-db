@@ -1,21 +1,21 @@
 package router
 
 import (
+	"context"
+	"log"
 	"movie-app/auth"
 	"movie-app/config"
+	"movie-app/handler"
 	"movie-app/integrations/amazon"
 	"movie-app/integrations/fanart"
 	"movie-app/integrations/streaming"
 	"movie-app/integrations/trakt"
 	"movie-app/middleware"
-	"movie-app/sanitizer"
-
-	"context"
-	"log"
-	"movie-app/handler"
 	mongorepo "movie-app/repository/mongo"
+	"movie-app/sanitizer"
 	"movie-app/services"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -28,7 +28,28 @@ func NewRouter(
 	database *mongo.Database,
 	cfg config.Config,
 ) *gin.Engine {
+	gin.SetMode(cfg.GinMode)
 	r := gin.Default()
+
+	// -------------------------------------------------------------
+	// Proxy & Cloudflare Real-IP Configuration
+	// -------------------------------------------------------------
+	// [Cloudflare-Specific] Read visitor IP from CF-Connecting-IP when behind Cloudflare
+	if strings.EqualFold(cfg.GinMode, "release") {
+		r.TrustedPlatform = gin.PlatformCloudflare
+	}
+
+	// [General Production Improvement] Trust only local reverse-proxy / container subnets
+	// Prevents external clients from spoofing X-Forwarded-For / CF-Connecting-IP headers
+	if err := r.SetTrustedProxies([]string{
+		"127.0.0.1",
+		"::1",
+		"10.0.0.0/8",
+		"172.16.0.0/12",
+		"192.168.0.0/16",
+	}); err != nil {
+		log.Fatalf("failed to set trusted proxies: %v", err)
+	}
 
 	// -------------------------------------------------------------
 	// CORS Configuration
@@ -383,6 +404,11 @@ func NewRouter(
 			time.Minute,
 		)
 
+		forgotPasswordLimiter := middleware.NewRateLimiter(
+			3,
+			5*time.Minute,
+		)
+
 		// Public
 		authRoutes.POST(
 			"/register",
@@ -422,7 +448,7 @@ func NewRouter(
 
 		authRoutes.POST(
 			"/forgot-password",
-			emailVerificationLimiter.Middleware(middleware.RateLimitKeyByIP),
+			forgotPasswordLimiter.Middleware(middleware.RateLimitKeyByIP),
 			authHandler.ForgotPassword,
 		)
 

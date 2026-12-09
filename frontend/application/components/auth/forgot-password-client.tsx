@@ -13,8 +13,13 @@ import {
   X,
 } from "lucide-react";
 
+import TurnstileWidget from "@/app/(website)/components/TurnstileWidget";
 import api from "@/lib/api";
 import CineDBLogo from "../CineDBLogo";
+
+const TURNSTILE_ENABLED = Boolean(
+  process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim(),
+);
 
 export default function ForgotPasswordClient() {
   const [identifier, setIdentifier] = useState("");
@@ -22,6 +27,8 @@ export default function ForgotPasswordClient() {
   const [submitted, setSubmitted] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,12 +40,20 @@ export default function ForgotPasswordClient() {
       return;
     }
 
+    if (TURNSTILE_ENABLED && !turnstileToken) {
+      setError("Please complete the security verification check.");
+      return;
+    }
+
     setLoading(true);
 
     try {
       const response = await api.post<{ message: string }>(
         "/auth/forgot-password",
-        { identifier: trimmed },
+        {
+          identifier: trimmed,
+          turnstileToken,
+        },
       );
 
       setMessage(
@@ -47,6 +62,8 @@ export default function ForgotPasswordClient() {
       );
       setSubmitted(true);
     } catch (err) {
+      setTurnstileToken("");
+      setTurnstileResetKey((prev) => prev + 1);
       if (axios.isAxiosError(err)) {
         setError(
           err.response?.data?.error ??
@@ -97,6 +114,8 @@ export default function ForgotPasswordClient() {
                 onClick={() => {
                   setSubmitted(false);
                   setError("");
+                  setTurnstileToken("");
+                  setTurnstileResetKey((prev) => prev + 1);
                 }}
                 className="flex h-11 w-full items-center justify-center rounded-xl border border-white/10 bg-zinc-950/80 px-5 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
               >
@@ -161,6 +180,11 @@ export default function ForgotPasswordClient() {
                   />
                 </div>
               </div>
+
+              <TurnstileWidget
+                onVerify={setTurnstileToken}
+                resetKey={turnstileResetKey}
+              />
 
               <button
                 type="submit"
