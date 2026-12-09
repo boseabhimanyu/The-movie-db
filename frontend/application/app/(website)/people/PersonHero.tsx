@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import type { PersonDetailResponse } from "./types";
+import ShareButton from "../components/ShareButton";
 
 interface PersonHeroProps {
   data: PersonDetailResponse;
@@ -63,6 +64,9 @@ function countUniqueCredits(
 
 export default function PersonHero({ data }: PersonHeroProps) {
   const { person, movieCredits, showCredits } = data;
+  const personSlug =
+    person.ids?.slug?.trim() ||
+    (person.ids?.trakt ? String(person.ids.trakt) : "");
   const headshotUrl = person.images?.headshot || "";
   const ambientUrl = person.images?.fanart || headshotUrl;
 
@@ -79,7 +83,7 @@ export default function PersonHero({ data }: PersonHeroProps) {
     showCredits?.departments ?? {}
   );
   const totalCredits = uniqueMoviesCount + uniqueShowsCount;
-
+  
   const socialLinks = [
     person.ids?.imdb
       ? {
@@ -116,10 +120,10 @@ export default function PersonHero({ data }: PersonHeroProps) {
   ].filter(Boolean) as { label: string; href: string }[];
 
   return (
-    <section className="relative overflow-hidden border-b border-white/10">
+    <section className="relative z-20 border-b border-white/10">
       {/* Blurred Ambient Backdrop */}
       {ambientUrl ? (
-        <div className="pointer-events-none absolute inset-0">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <img
             src={ambientUrl}
             alt=""
@@ -311,6 +315,18 @@ export default function PersonHero({ data }: PersonHeroProps) {
               </>
             )}
           </div>
+
+          {/* Action Slot */}
+          {personSlug && (
+            <div className="flex flex-wrap items-center gap-3">
+              <ShareButton
+                title={person.name}
+                text={`Filmography & credits for ${person.name} on CineDB`}
+                url={`/people/${encodeURIComponent(personSlug)}`}
+                direction="up"
+              />
+            </div>
+          )}
         </div>
       </div>
     </section>

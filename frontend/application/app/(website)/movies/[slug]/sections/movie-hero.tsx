@@ -1,14 +1,13 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import type { MovieDetail, ReviewItem, ReviewStats } from "../../../components/media/types";
-import { useEffect } from "react";
+import type { MovieDetail, ReviewItem, ReviewStats} from "../../../components/media/types";
 import BookmarkButton from "@/app/(website)/components/BookmarkButton";
 import { useBookmarks } from "@/app/context/BookmarksContext";
-import { useState } from "react";
 import PosterLightbox from "../../../components/media/PosterLightbox";
 import WhereToWatch from "../../../components/media/WhereToWatch";
+import ShareButton from "@/app/(website)/components/ShareButton";
 
 interface MovieHeroProps {
   movie: MovieDetail;
@@ -22,7 +21,7 @@ interface MovieHeroProps {
   onScrollToComposer: (startEdit?: boolean) => void;
 }
 
-function formatRuntime(minutes: number): string {
+function formatRuntime(minutes?: number): string {
   if (!minutes || minutes <= 0) return "";
   if (minutes < 60) return `${minutes}m`;
   const h = Math.floor(minutes / 60);
@@ -51,20 +50,13 @@ function toPreviewArtworkUrl(
   return url;
 }
 
-function toFullArtworkUrl(url: string): string {
-  if (!url) return "";
-  if (url.includes("assets.fanart.tv/preview/")) {
-    return url.replace("assets.fanart.tv/preview/", "assets.fanart.tv/fanart/");
-  }
-  return url;
-}
-
-function getPersonHref(person: { slug?: string; traktId?: number }): string | null {
+function getPersonHref(person: { slug?: string; traktId?: number;
+}): string | null {
   const id = person.slug?.trim() || (person.traktId ? String(person.traktId) : "");
   return id ? `/people/${encodeURIComponent(id)}` : null;
 }
 
-function getCohesivePosters(artwork?: { poster?: string; posters?: string[] }): string[] {
+function getCohesivePosters(artwork?: { poster?: string; posters?: string[];}): string[] {
   const all = Array.from(
     new Set([artwork?.poster, ...(artwork?.posters ?? [])].filter((u): u is string => Boolean(u)))
   );
@@ -80,15 +72,21 @@ export default function MovieHero({
   authChecked,
   hasYouTubeTrailer,
   onOpenTrailer,
-  onOpenFullPoster,
   onScrollToComposer,
 }: MovieHeroProps) {
-  const artwork = movie?.artwork ?? {};
+  const artwork = movie?.artwork ?? {
+    poster: "",
+    backdrop: "",
+    logo: "",
+    banner: "",
+    thumb: "",
+    posters: [],
+    backdrops: [],
+  };
   const credits = movie?.credits ?? { directors: [], writers: [], cast: [] };
 
   const rawPoster = artwork.poster || artwork.posters?.[0] || "";
   const previewPosterUrl = toPreviewArtworkUrl(rawPoster, "w500");
-  const fullPosterUrl = toFullArtworkUrl(rawPoster);
 
   const { syncSingleStatus } = useBookmarks();
   const movieSlug = movie.ids?.slug || String(movie.ids?.trakt || "");
@@ -107,13 +105,14 @@ export default function MovieHero({
     "";
   const ambientUrl = toPreviewArtworkUrl(rawAmbient, "w300");
 
-  const [lightboxOpen, setLightboxOpen] = useState(false); 
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const galleryPosters = getCohesivePosters(artwork);
+
   return (
-    <section className="relative overflow-hidden border-b border-white/10">
+    <section className="relative z-20 border-b border-white/10">
       {/* Lightweight Blurred Ambient Background */}
       {ambientUrl ? (
-        <div className="pointer-events-none absolute inset-0">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <img
             src={ambientUrl}
             alt=""
@@ -158,7 +157,7 @@ export default function MovieHero({
             ) : (
               <div className="flex aspect-[2/3] w-full flex-col items-center justify-between overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-zinc-800/80 via-zinc-900 to-zinc-950 p-6 text-center shadow-2xl shadow-black/70">
                 <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
-                  {movie.year}
+                  {movie.year || "MOVIE"}
                 </span>
 
                 <div className="px-2">
@@ -231,8 +230,8 @@ export default function MovieHero({
 
             {/* Quick Facts Strip */}
             <div className="mt-3 flex flex-wrap items-center gap-2.5 text-xs font-medium text-zinc-300 sm:text-sm">
-              <span>{movie.year}</span>
-              {movie.runtime > 0 && (
+              {movie.year && <span>{movie.year}</span>}
+              {(movie.runtime ?? 0) > 0 && (
                 <>
                   <span className="text-zinc-600">•</span>
                   <span>{formatRuntime(movie.runtime)}</span>
@@ -268,16 +267,16 @@ export default function MovieHero({
             </div>
 
             {/* Fixed-Height Overview Section */}
-<div className="mt-6">
-  <h2 className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
-    Overview
-  </h2>
-  <div className="mt-2 h-24 overflow-y-auto pr-2 [scrollbar-color:rgba(255,255,255,0.2)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20 hover:[&::-webkit-scrollbar-thumb]:bg-white/35 [&::-webkit-scrollbar-track]:bg-transparent">
-    <p className="max-w-3xl text-sm leading-relaxed text-zinc-200 sm:text-base">
-      {movie.overview || "No overview available for this title."}
-    </p>
-  </div>
-</div>
+            <div className="mt-6">
+              <h2 className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+                Overview
+              </h2>
+              <div className="mt-2 h-24 overflow-y-auto pr-2 [scrollbar-color:rgba(255,255,255,0.2)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20 hover:[&::-webkit-scrollbar-thumb]:bg-white/35 [&::-webkit-scrollbar-track]:bg-transparent">
+                <p className="max-w-3xl text-sm leading-relaxed text-zinc-200 sm:text-base">
+                  {movie.overview || "No overview available for this title."}
+                </p>
+              </div>
+            </div>
 
             {/* Key Crew: Complete Names, Clickable & Each on Its Own Clean Line */}
             <div className="mt-5 grid grid-cols-1 gap-6 border-t border-white/10 pt-5 sm:grid-cols-2">
@@ -358,7 +357,8 @@ export default function MovieHero({
         </div>
 
         {/* Where to Watch Bar */}
-     {movieSlug && <WhereToWatch mediaType="movie" mediaId={movieSlug} />}
+        {movieSlug && <WhereToWatch mediaType="movie" mediaId={movieSlug} />}
+
         {/* Full-Width Score & Personal Action Bar Below Poster & Trailer */}
         <div className="mt-8 flex w-full flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-zinc-900/90 px-6 py-4 backdrop-blur-xl">
           <div className="flex flex-wrap items-center gap-8">
@@ -369,12 +369,12 @@ export default function MovieHero({
               <div className="mt-0.5 flex items-baseline gap-1.5">
                 <span className="text-amber-400">★</span>
                 <span className="text-xl font-bold text-white">
-                  {movie.rating > 0 ? movie.rating.toFixed(1) : "—"}
+                  {(movie.rating ?? 0) > 0 ? movie.rating!.toFixed(1) : "—"}
                 </span>
                 <span className="text-xs text-zinc-400">/ 10</span>
-                {movie.votes > 0 && (
+                {(movie.votes ?? 0) > 0 && (
                   <span className="text-xs text-zinc-500">
-                    ({movie.votes.toLocaleString()})
+                    ({movie.votes!.toLocaleString()})
                   </span>
                 )}
               </div>
@@ -403,6 +403,11 @@ export default function MovieHero({
 
           {/* Personal Action Slot: Bookmark + Rate & Review */}
           <div className="flex flex-wrap items-center gap-3">
+            <ShareButton
+  title={movie.title}
+  url={`/movies/${movieSlug}`}
+  direction="up"
+/>
             <BookmarkButton
               mediaType="movie"
               mediaId={movieSlug}
@@ -446,6 +451,7 @@ export default function MovieHero({
           </div>
         </div>
       </div>
+
       <PosterLightbox
         isOpen={lightboxOpen}
         title={movie.title}

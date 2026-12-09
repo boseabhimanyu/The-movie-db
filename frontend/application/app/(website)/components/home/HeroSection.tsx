@@ -112,7 +112,7 @@ export default function HeroSection({
   };
 
   return (
-    <section className="relative overflow-hidden border-b border-white/10">
+    <section className="relative z-20 border-b border-white/10">
       {/* 1. Persistent Backdrop Stack: All 5 backdrops mounted once for 0ms crossfading */}
       <div className="absolute inset-0 bg-zinc-950">
         {items.map((item, idx) => {

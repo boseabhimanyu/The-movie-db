@@ -11,6 +11,7 @@ import BookmarkButton from "@/app/(website)/components/BookmarkButton";
 import { useBookmarks } from "@/app/context/BookmarksContext";
 import PosterLightbox from "../../../components/media/PosterLightbox";
 import WhereToWatch from "../../../components/media/WhereToWatch";
+import ShareButton from "@/app/(website)/components/ShareButton";
 
 interface ShowHeroProps {
   show: ShowDetail;
@@ -398,9 +399,10 @@ export default function ShowHero({
             </div>
           </div>
         </div>
-        
+
         {/* Where to Watch Bar */}
-     {showSlug && <WhereToWatch mediaType="show" mediaId={showSlug} />}
+        {showSlug && <WhereToWatch mediaType="show" mediaId={showSlug} />}
+
         {/* Full-Width Score & Personal Action Bar Below Poster & Trailer */}
         <div className="mt-8 flex w-full flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-zinc-900/90 px-6 py-4 backdrop-blur-xl">
           <div className="flex flex-wrap items-center gap-8">
@@ -443,14 +445,20 @@ export default function ShowHero({
             </div>
           </div>
 
-          {/* Personal Action Slot */}
+          {/* Personal Action Slot: Bookmark + Rate & Review */}
           <div className="flex flex-wrap items-center gap-3">
+            <ShareButton
+  title={show.title}
+  url={`/movies/${showSlug}`}
+  direction="up"
+/>
             <BookmarkButton
               mediaType="show"
               mediaId={showSlug}
               title={show.title}
               variant="detail"
             />
+
             {!authChecked ? (
               <div className="h-10 w-36 animate-pulse rounded-xl bg-white/5" />
             ) : !isAuthenticated ? (
@@ -461,14 +469,16 @@ export default function ShowHero({
                 Sign in to Rate & Review
               </Link>
             ) : myReview ? (
-              <div className="flex items-center gap-2.5">
-                <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-300">
-                  Your Rating: ★ {myReview.rating}/10
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5 text-sm font-semibold text-amber-300">
+                  <span>Your Rating:</span>
+                  <span className="text-amber-400">★</span>
+                  <span>{myReview.rating}/10</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => onScrollToComposer(true)}
-                  className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white transition hover:border-amber-400/40 hover:text-amber-300"
+                  className="inline-flex items-center rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-amber-400/40 hover:text-amber-300"
                 >
                   Edit Review
                 </button>
