@@ -80,6 +80,9 @@ type Config struct {
 
 	// Google OAuth
 	GoogleClientID string
+
+	// Cloudflare Turnstile
+	TurnstileSecretKey string
 }
 
 func Load() (Config, error) {
@@ -494,6 +497,10 @@ func Load() (Config, error) {
 		os.Getenv("GOOGLE_CLIENT_ID"),
 	)
 
+	turnstileSecretKey := strings.TrimSpace(
+		os.Getenv("TURNSTILE_SECRET_KEY"),
+	)
+
 	affiliateCuelinksPubID := strings.TrimSpace(os.Getenv("AFFILIATE_CUELINKS_PUB_ID"))
 
 	config := Config{
@@ -545,6 +552,7 @@ func Load() (Config, error) {
 		AmazonCreatorsCredentialVersion:  amazonCreatorsCredentialVersion,
 		AffiliateCuelinksPubID:           affiliateCuelinksPubID,
 		GoogleClientID:                   googleClientID,
+		TurnstileSecretKey:               turnstileSecretKey,
 	}
 
 	if err := config.Validate(); err != nil {
@@ -681,6 +689,10 @@ func (c Config) Validate() error {
 
 	if len(c.StreamingDefaultCountry) != 2 {
 		return errors.New("STREAMING_DEFAULT_COUNTRY must be a 2-letter ISO country code")
+	}
+
+	if strings.EqualFold(c.GinMode, "release") && strings.TrimSpace(c.TurnstileSecretKey) == "" {
+		return errors.New("TURNSTILE_SECRET_KEY is required when GIN_MODE=release")
 	}
 
 	return nil

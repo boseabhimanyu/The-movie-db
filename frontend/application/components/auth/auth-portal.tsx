@@ -19,7 +19,7 @@ import {
   User,
   X,
 } from "lucide-react";
-
+import TurnstileWidget from "@/app/(website)/components/TurnstileWidget";
 import api from "@/lib/api";
 
 export type AuthMode = "login" | "register";
@@ -72,6 +72,9 @@ declare global {
 }
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? "";
+const TURNSTILE_ENABLED = Boolean(
+  process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim(),
+);
 
 const TOTP_REGEX = /^\d{6}$/;
 const BACKUP_CODE_REGEX = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
@@ -126,6 +129,9 @@ export default function AuthPortal({
   const [error, setError] = useState("");
 
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
+
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const passwordConfirmationState =
     confirmPassword.length === 0
@@ -193,54 +199,54 @@ export default function AuthPortal({
     [finalizeSession],
   );
 
-// Keep the latest callback in a ref so GIS initialization never depends on callback identity
-const handleGoogleCredentialRef = useRef(handleGoogleCredential);
-useEffect(() => {
-  handleGoogleCredentialRef.current = handleGoogleCredential;
-}, [handleGoogleCredential]);
+  // Keep the latest callback in a ref so GIS initialization never depends on callback identity
+  const handleGoogleCredentialRef = useRef(handleGoogleCredential);
+  useEffect(() => {
+    handleGoogleCredentialRef.current = handleGoogleCredential;
+  }, [handleGoogleCredential]);
 
-// Detect already-loaded GIS script when navigating between /login and /register
-useEffect(() => {
-  if (!GOOGLE_CLIENT_ID) return;
-  if (window.google?.accounts?.id) {
-    setGisLoaded(true);
-  }
-}, []);
+  // Detect already-loaded GIS script when navigating between /login and /register
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return;
+    if (window.google?.accounts?.id) {
+      setGisLoaded(true);
+    }
+  }, []);
 
-// Initialize GIS once on window, and re-render button when mode or challengeToken changes
-useEffect(() => {
-  if (!GOOGLE_CLIENT_ID || challengeToken) return;
+  // Initialize GIS once on window, and re-render button when mode or challengeToken changes
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || challengeToken) return;
 
-  const googleId = window.google?.accounts?.id;
-  const container = googleButtonRef.current;
+    const googleId = window.google?.accounts?.id;
+    const container = googleButtonRef.current;
 
-  if (!googleId || !container) return;
+    if (!googleId || !container) return;
 
-  const win = window as Window & { __cinedbGisInitialized?: boolean };
-  if (!win.__cinedbGisInitialized) {
-    googleId.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: (response: GoogleCredentialResponse) => {
-        handleGoogleCredentialRef.current(response);
-      },
-      auto_select: false,
-      cancel_on_tap_outside: true,
+    const win = window as Window & { __cinedbGisInitialized?: boolean };
+    if (!win.__cinedbGisInitialized) {
+      googleId.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (response: GoogleCredentialResponse) => {
+          handleGoogleCredentialRef.current(response);
+        },
+        auto_select: false,
+        cancel_on_tap_outside: true,
+      });
+      win.__cinedbGisInitialized = true;
+    }
+
+    container.innerHTML = "";
+    const buttonWidth = Math.min(container.offsetWidth || 380, 400);
+
+    googleId.renderButton(container, {
+      theme: "filled_black",
+      size: "large",
+      text: mode === "register" ? "signup_with" : "continue_with",
+      shape: "rectangular",
+      width: buttonWidth,
+      logo_alignment: "left",
     });
-    win.__cinedbGisInitialized = true;
-  }
-
-  container.innerHTML = "";
-  const buttonWidth = Math.min(container.offsetWidth || 380, 400);
-
-  googleId.renderButton(container, {
-    theme: "filled_black",
-    size: "large",
-    text: mode === "register" ? "signup_with" : "continue_with",
-    shape: "rectangular",
-    width: buttonWidth,
-    logo_alignment: "left",
-  });
-}, [gisLoaded, mode, challengeToken]);
+  }, [gisLoaded, mode, challengeToken]);
 
   function switchMode(nextMode: AuthMode) {
     if (nextMode === "register" && !registrationEnabled) return;
@@ -249,6 +255,8 @@ useEffect(() => {
     setChallengeToken("");
     setTwoFactorCode("");
     setMode(nextMode);
+    setTurnstileToken("");
+    setTurnstileResetKey((prev) => prev + 1);
   }
 
   function handleTwoFactorCodeChange(rawValue: string) {
@@ -266,12 +274,19 @@ useEffect(() => {
     event.preventDefault();
     setError("");
     setBannerMessage("");
+
+    if (TURNSTILE_ENABLED && !turnstileToken) {
+      setError("Please complete the security verification check.");
+      return;
+    }
+
     setLoading(true);
 
     try {
       const response = await api.post<LoginResponse>("/auth/login", {
         identifier,
         password: loginPassword,
+        turnstileToken,
       });
 
       const data = response.data;
@@ -285,6 +300,8 @@ useEffect(() => {
 
       finalizeSession(data);
     } catch (err) {
+      setTurnstileToken("");
+      setTurnstileResetKey((prev) => prev + 1);
       if (axios.isAxiosError(err)) {
         setError(err.response?.data?.error ?? "Sign in failed");
       } else {
@@ -299,6 +316,11 @@ useEffect(() => {
     event.preventDefault();
     setError("");
     setBannerMessage("");
+
+    if (TURNSTILE_ENABLED && !turnstileToken) {
+      setError("Please complete the security verification check.");
+      return;
+    }
 
     if (regPassword !== confirmPassword) {
       setError("Passwords do not match");
@@ -315,17 +337,22 @@ useEffect(() => {
         email: email.trim(),
         phone: phone.trim(),
         password: regPassword,
+        turnstileToken,
       });
 
       setIdentifier(email.trim() || username.trim());
       setLoginPassword("");
       setRegPassword("");
       setConfirmPassword("");
+      setTurnstileToken("");
+      setTurnstileResetKey((prev) => prev + 1);
       setMode("login");
       setBannerMessage(
         "Account created! Check your inbox for a verification link, or sign in now to start exploring.",
       );
     } catch (err) {
+      setTurnstileToken("");
+      setTurnstileResetKey((prev) => prev + 1);
       if (axios.isAxiosError(err)) {
         setError(err.response?.data?.error ?? "Registration failed");
       } else {
@@ -381,13 +408,13 @@ useEffect(() => {
   return (
     <div className="relative flex min-h-screen w-full bg-zinc-950 text-zinc-100 selection:bg-amber-400 selection:text-zinc-950">
       {GOOGLE_CLIENT_ID && (
-  <Script
-    id="google-gsi-script"
-    src="https://accounts.google.com/gsi/client"
-    strategy="afterInteractive"
-    onLoad={() => setGisLoaded(true)}
-  />
-)}
+        <Script
+          id="google-gsi-script"
+          src="https://accounts.google.com/gsi/client"
+          strategy="afterInteractive"
+          onLoad={() => setGisLoaded(true)}
+        />
+      )}
 
       {/* Ambient background glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
@@ -396,7 +423,7 @@ useEffect(() => {
       </div>
 
       {/* Left Cinema Showcase Panel (Pinned to viewport height on desktop so mode switches never shift it) */}
-<aside className="relative hidden w-[46%] flex-col justify-between overflow-hidden border-r border-white/10 bg-zinc-900/60 p-12 lg:sticky lg:top-0 lg:flex lg:h-screen xl:p-16">
+      <aside className="relative hidden w-[46%] flex-col justify-between overflow-hidden border-r border-white/10 bg-zinc-900/60 p-12 lg:sticky lg:top-0 lg:flex lg:h-screen xl:p-16">
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.04]"
           style={{
@@ -750,6 +777,11 @@ useEffect(() => {
                   </div>
                 </div>
 
+                <TurnstileWidget
+                  onVerify={setTurnstileToken}
+                  resetKey={turnstileResetKey}
+                />
+
                 <button
                   type="submit"
                   disabled={isBusy}
@@ -908,6 +940,11 @@ useEffect(() => {
                     passwordMatchState={passwordConfirmationState}
                   />
                 </div>
+
+                <TurnstileWidget
+                  onVerify={setTurnstileToken}
+                  resetKey={turnstileResetKey}
+                />
 
                 <button
                   type="submit"

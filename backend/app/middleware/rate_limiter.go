@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,17 +23,34 @@ type RateLimiter struct {
 }
 
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
-	return &RateLimiter{
+	rl := &RateLimiter{
 		entries: make(map[string]rateLimitEntry),
 		limit:   limit,
 		window:  window,
 	}
+
+	// Periodically evict expired entries so memory stays flat in production
+	go func() {
+		ticker := time.NewTicker(window)
+		defer ticker.Stop()
+		for range ticker.C {
+			now := time.Now()
+			rl.mu.Lock()
+			for k, v := range rl.entries {
+				if now.After(v.expiresAt) {
+					delete(rl.entries, k)
+				}
+			}
+			rl.mu.Unlock()
+		}
+	}()
+
+	return rl
 }
 
 func (r *RateLimiter) Middleware(keyFunc func(*gin.Context) string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		key := keyFunc(c)
-
+		key := strings.TrimSpace(keyFunc(c))
 		if key == "" {
 			c.Next()
 			return
@@ -41,7 +59,6 @@ func (r *RateLimiter) Middleware(keyFunc func(*gin.Context) string) gin.HandlerF
 		now := time.Now()
 
 		r.mu.Lock()
-
 		entry, exists := r.entries[key]
 
 		if !exists || now.After(entry.expiresAt) {
@@ -54,10 +71,7 @@ func (r *RateLimiter) Middleware(keyFunc func(*gin.Context) string) gin.HandlerF
 		entry.count++
 
 		if entry.count > r.limit {
-			retryAfter := int(
-				time.Until(entry.expiresAt).Seconds(),
-			)
-
+			retryAfter := int(time.Until(entry.expiresAt).Seconds())
 			if retryAfter < 1 {
 				retryAfter = 1
 			}
@@ -65,11 +79,7 @@ func (r *RateLimiter) Middleware(keyFunc func(*gin.Context) string) gin.HandlerF
 			r.entries[key] = entry
 			r.mu.Unlock()
 
-			c.Header(
-				"Retry-After",
-				strconv.Itoa(retryAfter),
-			)
-
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error": "too many requests",
 			})
@@ -83,8 +93,13 @@ func (r *RateLimiter) Middleware(keyFunc func(*gin.Context) string) gin.HandlerF
 	}
 }
 
+// GetClientIP returns the real visitor IP (reads CF-Connecting-IP when gin.PlatformCloudflare is set).
+func GetClientIP(c *gin.Context) string {
+	return strings.TrimSpace(c.ClientIP())
+}
+
 func RateLimitKeyByIP(c *gin.Context) string {
-	return c.ClientIP()
+	return GetClientIP(c)
 }
 
 func RateLimitKeyByUserID(c *gin.Context) string {
