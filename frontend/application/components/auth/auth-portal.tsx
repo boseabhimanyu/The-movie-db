@@ -9,7 +9,6 @@ import {
   Check,
   Eye,
   EyeOff,
-  Film,
   KeyRound,
   Lock,
   Mail,
@@ -256,8 +255,7 @@ export default function AuthPortal({
     setChallengeToken("");
     setTwoFactorCode("");
     setMode(nextMode);
-    setTurnstileToken("");
-    setTurnstileResetKey((prev) => prev + 1);
+    // Keep turnstileToken intact if unspent; only resets after a backend submission
   }
 
   function handleTwoFactorCodeChange(rawValue: string) {
@@ -301,6 +299,7 @@ export default function AuthPortal({
 
       finalizeSession(data);
     } catch (err) {
+      // Token was consumed by backend verification; request a fresh one
       setTurnstileToken("");
       setTurnstileResetKey((prev) => prev + 1);
       if (axios.isAxiosError(err)) {
@@ -318,13 +317,13 @@ export default function AuthPortal({
     setError("");
     setBannerMessage("");
 
-    if (TURNSTILE_ENABLED && !turnstileToken) {
-      setError("Please complete the security verification check.");
+    if (regPassword !== confirmPassword) {
+      setError("Passwords do not match");
       return;
     }
 
-    if (regPassword !== confirmPassword) {
-      setError("Passwords do not match");
+    if (TURNSTILE_ENABLED && !turnstileToken) {
+      setError("Please complete the security verification check.");
       return;
     }
 
@@ -345,6 +344,7 @@ export default function AuthPortal({
       setLoginPassword("");
       setRegPassword("");
       setConfirmPassword("");
+      // Token was consumed by /auth/register; refresh for subsequent login
       setTurnstileToken("");
       setTurnstileResetKey((prev) => prev + 1);
       setMode("login");
@@ -352,6 +352,7 @@ export default function AuthPortal({
         "Account created! Check your inbox for a verification link, or sign in now to start exploring.",
       );
     } catch (err) {
+      // Token was consumed by backend verification; request a fresh one
       setTurnstileToken("");
       setTurnstileResetKey((prev) => prev + 1);
       if (axios.isAxiosError(err)) {
@@ -423,7 +424,7 @@ export default function AuthPortal({
         <div className="absolute right-0 bottom-0 h-[28rem] w-[28rem] rounded-full bg-rose-500/10 blur-3xl" />
       </div>
 
-      {/* Left Cinema Showcase Panel (Pinned to viewport height on desktop so mode switches never shift it) */}
+      {/* Left Cinema Showcase Panel */}
       <aside className="relative hidden w-[46%] flex-col justify-between overflow-hidden border-r border-white/10 bg-zinc-900/60 p-12 lg:sticky lg:top-0 lg:flex lg:h-screen xl:p-16">
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.04]"
@@ -434,7 +435,7 @@ export default function AuthPortal({
           }}
         />
 
-        {/* Brand Header */}
+  {/* Brand Header */}
         <div className="relative z-10">
           <CineDBLogo size="md" />
         </div>
@@ -481,7 +482,7 @@ export default function AuthPortal({
           </div>
         </div>
 
-        {/* Footer Note */}
+ {/* Footer Note */}
         <div className="relative z-10 flex items-center justify-between text-xs text-zinc-500">
           <span>Powered by Trakt &amp; Fanart.tv metadata</span>
           <Link href="/" className="text-zinc-400 transition hover:text-white">
@@ -490,7 +491,7 @@ export default function AuthPortal({
         </div>
       </aside>
 
-      {/* Right Interactive Auth Form Panel (Top-anchored on desktop so switching Login/Register never jumps) */}
+      {/* Right Interactive Auth Form Panel */}
       <section className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8 lg:justify-start lg:pt-14 lg:pb-16">
         {/* Mobile Brand Header */}
         <div className="mb-8 flex w-full max-w-lg items-center justify-between lg:hidden">
@@ -598,7 +599,7 @@ export default function AuthPortal({
                       htmlFor="twoFactorCode"
                       className="block text-xs font-medium tracking-wider text-zinc-400 uppercase"
                     >
-                      {useBackupCode ? "Backup recovery code" : "Verification code"}
+                    {useBackupCode ? "Backup recovery code" : "Verification code"}
                     </label>
                     <span className="font-mono text-xs text-zinc-500">
                       {useBackupCode
@@ -657,298 +658,311 @@ export default function AuthPortal({
                 </button>
               </div>
             </div>
-          ) : mode === "login" ? (
-            /* ==================== VIEW 2: SIGN IN ==================== */
+          ) : (
+            /* ==================== SHARED LOGIN / REGISTER CONTAINER ==================== */
             <div>
-              <div className="mb-7">
-                <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                  Welcome back
-                </h1>
-                <p className="mt-1.5 text-sm text-zinc-400">
-                  Sign in to access your reviews, ratings, and personalized
-                  feeds.
-                </p>
-              </div>
+              {mode === "login" ? (
+                <>
+                  <div className="mb-7">
+                    <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                      Welcome back
+                    </h1>
+                    <p className="mt-1.5 text-sm text-zinc-400">
+                      Sign in to access your reviews, ratings, and personalized
+                      feeds.
+                    </p>
+                  </div>
 
-              {GOOGLE_CLIENT_ID && (
-                <div className="mb-6 space-y-5">
-                  <div className="relative flex min-h-[44px] w-full items-center justify-center">
-                    <div
-                      ref={googleButtonRef}
-                      className={`flex w-full justify-center overflow-hidden rounded-xl transition ${
-                        isBusy ? "pointer-events-none opacity-60" : ""
-                      }`}
+                  {GOOGLE_CLIENT_ID && (
+                    <div className="mb-6 space-y-5">
+                      <div className="relative flex min-h-[44px] w-full items-center justify-center">
+                        <div
+                          ref={googleButtonRef}
+                          className={`flex w-full justify-center overflow-hidden rounded-xl transition ${
+                            isBusy ? "pointer-events-none opacity-60" : ""
+                          }`}
+                        />
+                        {googleLoading && (
+                          <span className="absolute text-xs font-medium text-zinc-300">
+                            Signing in with Google...
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="relative flex items-center">
+                        <div className="flex-grow border-t border-white/10" />
+                        <span className="mx-3 shrink text-xs font-medium tracking-wider text-zinc-500 uppercase">
+                          or continue with credentials
+                        </span>
+                        <div className="flex-grow border-t border-white/10" />
+                      </div>
+                    </div>
+                  )}
+
+                  <form
+                    id="auth-login-form"
+                    onSubmit={handleLoginSubmit}
+                    className="space-y-5"
+                  >
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="identifier"
+                        className="block text-sm font-medium text-zinc-300"
+                      >
+                        {loginHint}
+                      </label>
+                      <div className="relative">
+                        <User className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                        <input
+                          id="identifier"
+                          type="text"
+                          value={identifier}
+                          onChange={(e) => setIdentifier(e.target.value)}
+                          autoComplete="username"
+                          required
+                          className="h-12 w-full rounded-xl border border-white/10 bg-zinc-950/90 pr-4 pl-11 text-sm text-white placeholder:text-zinc-600 focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label
+                          htmlFor="loginPassword"
+                          className="block text-sm font-medium text-zinc-300"
+                        >
+                          Password
+                        </label>
+                        <Link
+                          href="/forgot-password"
+                          className="text-xs font-medium text-amber-400 transition hover:text-amber-300"
+                        >
+                          Forgot password?
+                        </Link>
+                      </div>
+                      <div className="relative">
+                        <Lock className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                        <input
+                          id="loginPassword"
+                          type={showLoginPassword ? "text" : "password"}
+                          value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)}
+                          autoComplete="current-password"
+                          required
+                          className="h-12 w-full rounded-xl border border-white/10 bg-zinc-950/90 pr-11 pl-11 text-sm text-white placeholder:text-zinc-600 focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowLoginPassword((prev) => !prev)}
+                          aria-label={
+                         showLoginPassword ? "Hide password" : "Show password"
+                          }
+                          className="absolute top-1/2 right-3.5 -translate-y-1/2 text-zinc-500 transition hover:text-zinc-300"
+                        >
+                          {showLoginPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <div className="mb-6">
+                    <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                      Create your account
+                    </h1>
+                    <p className="mt-1.5 text-sm text-zinc-400">
+                      Join to rate movies &amp; shows, write reviews, and
+                      customize your feed.
+                    </p>
+                  </div>
+
+                  {GOOGLE_CLIENT_ID && (
+                    <div className="mb-6 space-y-5">
+                      <div className="relative flex min-h-[44px] w-full items-center justify-center">
+                        <div
+                          ref={googleButtonRef}
+                          className={`flex w-full justify-center overflow-hidden rounded-xl transition ${
+                            isBusy ? "pointer-events-none opacity-60" : ""
+                          }`}
+                        />
+                        {googleLoading && (
+                          <span className="absolute text-xs font-medium text-zinc-300">
+                            Creating account with Google...
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="relative flex items-center">
+                        <div className="flex-grow border-t border-white/10" />
+                        <span className="mx-3 shrink text-xs font-medium tracking-wider text-zinc-500 uppercase">
+                          or register with email
+                        </span>
+                        <div className="flex-grow border-t border-white/10" />
+                      </div>
+                    </div>
+                  )}
+
+                  <form
+                    id="auth-register-form"
+                    onSubmit={handleRegisterSubmit}
+                    className="space-y-4"
+                  >
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <DarkField
+                        id="firstName"
+                        label="First name"
+                        value={firstName}
+                        onChange={setFirstName}
+                        autoComplete="given-name"
+                        required
+                      />
+                      <DarkField
+                        id="lastName"
+                        label="Last name"
+                        value={lastName}
+                        onChange={setLastName}
+                        autoComplete="family-name"
+                        required
+                      />
+                    </div>
+
+                    <DarkField
+                      id="username"
+                      label="Username"
+                      value={username}
+                      onChange={setUsername}
+                      autoComplete="username"
+                      icon={<User className="h-4 w-4" />}
+                      required
                     />
-                    {googleLoading && (
-                      <span className="absolute text-xs font-medium text-zinc-300">
-                        Signing in with Google...
-                      </span>
-                    )}
-                  </div>
 
-                  <div className="relative flex items-center">
-                    <div className="flex-grow border-t border-white/10" />
-                    <span className="mx-3 shrink text-xs font-medium tracking-wider text-zinc-500 uppercase">
-                      or continue with credentials
-                    </span>
-                    <div className="flex-grow border-t border-white/10" />
-                  </div>
-                </div>
+                    <DarkField
+                      id="email"
+                      label="Email"
+                      type="email"
+                      value={email}
+                      onChange={setEmail}
+                      autoComplete="email"
+                      icon={<Mail className="h-4 w-4" />}
+                      required
+                    />
+
+                    <DarkField
+                      id="phone"
+                      label="Phone (optional)"
+                      type="tel"
+                      value={phone}
+                      onChange={setPhone}
+                      autoComplete="tel"
+                      icon={<Phone className="h-4 w-4" />}
+                    />
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="regPassword"
+                          className="block text-sm font-medium text-zinc-300"
+                        >
+                          Password <span className="text-amber-400">*</span>
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="regPassword"
+                            type={showRegPassword ? "text" : "password"}
+                            value={regPassword}
+                            onChange={(e) => setRegPassword(e.target.value)}
+                            autoComplete="new-password"
+                            required
+                            className="h-11 w-full rounded-xl border border-white/10 bg-zinc-950/90 pr-10 pl-3.5 text-sm text-white focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowRegPassword((prev) => !prev)}
+                            aria-label={
+                              showRegPassword ? "Hide password" : "Show password"
+                            }
+                            className="absolute top-1/2 right-3 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+                          >
+                            {showRegPassword ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <DarkField
+                        id="confirmPassword"
+                        label="Confirm password"
+                        type={showRegPassword ? "text" : "password"}
+                        value={confirmPassword}
+                        onChange={setConfirmPassword}
+                        autoComplete="new-password"
+                        required
+                        passwordMatchState={passwordConfirmationState}
+                      />
+                    </div>
+                  </form>
+                </>
               )}
 
-              <form onSubmit={handleLoginSubmit} className="space-y-5">
-                <div className="space-y-2">
-                  <label
-                    htmlFor="identifier"
-                    className="block text-sm font-medium text-zinc-300"
-                  >
-                    {loginHint}
-                  </label>
-                  <div className="relative">
-                    <User className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-                    <input
-                      id="identifier"
-                      type="text"
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      autoComplete="username"
-                      required
-                      className="h-12 w-full rounded-xl border border-white/10 bg-zinc-950/90 pr-4 pl-11 text-sm text-white placeholder:text-zinc-600 focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="loginPassword"
-                      className="block text-sm font-medium text-zinc-300"
-                    >
-                      Password
-                    </label>
-                    <Link
-                      href="/forgot-password"
-                      className="text-xs font-medium text-amber-400 transition hover:text-amber-300"
-                    >
-                      Forgot password?
-                    </Link>
-                  </div>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-                    <input
-                      id="loginPassword"
-                      type={showLoginPassword ? "text" : "password"}
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      autoComplete="current-password"
-                      required
-                      className="h-12 w-full rounded-xl border border-white/10 bg-zinc-950/90 pr-11 pl-11 text-sm text-white placeholder:text-zinc-600 focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowLoginPassword((prev) => !prev)}
-                      aria-label={
-                        showLoginPassword ? "Hide password" : "Show password"
-                      }
-                      className="absolute top-1/2 right-3.5 -translate-y-1/2 text-zinc-500 transition hover:text-zinc-300"
-                    >
-                      {showLoginPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
+              {/* Single shared Turnstile widget + submit button so tab switches never re-mount it */}
+              <div className="mt-5 space-y-4">
                 <TurnstileWidget
                   onVerify={setTurnstileToken}
+                  onExpire={() => setTurnstileToken("")}
                   resetKey={turnstileResetKey}
                 />
 
                 <button
                   type="submit"
+                  form={
+                    mode === "login" ? "auth-login-form" : "auth-register-form"
+                  }
                   disabled={isBusy}
-                  className="mt-2 h-12 w-full rounded-xl bg-amber-400 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-amber-500/15 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-12 w-full rounded-xl bg-amber-400 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-amber-500/15 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {loading ? "Signing in..." : "Sign in"}
+                  {mode === "login"
+                    ? loading
+                      ? "Signing in..."
+                      : "Sign in"
+                    : loading
+                      ? "Creating account..."
+                      : "Create account"}
                 </button>
-              </form>
+              </div>
 
-              {registrationEnabled && (
+              {mode === "login" ? (
+                registrationEnabled && (
+                  <p className="mt-6 text-center text-sm text-zinc-400">
+                    New here?{" "}
+                    <button
+                      type="button"
+                      onClick={() => switchMode("register")}
+                      className="font-medium text-amber-400 underline underline-offset-4 transition hover:text-amber-300"
+                    >
+                      Create an account
+                    </button>
+                  </p>
+                )
+              ) : (
                 <p className="mt-6 text-center text-sm text-zinc-400">
-                  New here?{" "}
+                  Already have an account?{" "}
                   <button
                     type="button"
-                    onClick={() => switchMode("register")}
+                    onClick={() => switchMode("login")}
                     className="font-medium text-amber-400 underline underline-offset-4 transition hover:text-amber-300"
                   >
-                    Create an account
+                    Sign in
                   </button>
                 </p>
               )}
-            </div>
-          ) : (
-            /* ==================== VIEW 3: REGISTER ==================== */
-            <div>
-              <div className="mb-6">
-                <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                  Create your account
-                </h1>
-                <p className="mt-1.5 text-sm text-zinc-400">
-                  Join to rate movies &amp; shows, write reviews, and customize
-                  your feed.
-                </p>
-              </div>
-
-              {GOOGLE_CLIENT_ID && (
-                <div className="mb-6 space-y-5">
-                  <div className="relative flex min-h-[44px] w-full items-center justify-center">
-                    <div
-                      ref={googleButtonRef}
-                      className={`flex w-full justify-center overflow-hidden rounded-xl transition ${
-                        isBusy ? "pointer-events-none opacity-60" : ""
-                      }`}
-                    />
-                    {googleLoading && (
-                      <span className="absolute text-xs font-medium text-zinc-300">
-                        Creating account with Google...
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="relative flex items-center">
-                    <div className="flex-grow border-t border-white/10" />
-                    <span className="mx-3 shrink text-xs font-medium tracking-wider text-zinc-500 uppercase">
-                      or register with email
-                    </span>
-                    <div className="flex-grow border-t border-white/10" />
-                  </div>
-                </div>
-              )}
-
-              <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <DarkField
-                    id="firstName"
-                    label="First name"
-                    value={firstName}
-                    onChange={setFirstName}
-                    autoComplete="given-name"
-                    required
-                  />
-                  <DarkField
-                    id="lastName"
-                    label="Last name"
-                    value={lastName}
-                    onChange={setLastName}
-                    autoComplete="family-name"
-                    required
-                  />
-                </div>
-
-                <DarkField
-                  id="username"
-                  label="Username"
-                  value={username}
-                  onChange={setUsername}
-                  autoComplete="username"
-                  icon={<User className="h-4 w-4" />}
-                  required
-                />
-
-                <DarkField
-                  id="email"
-                  label="Email"
-                  type="email"
-                  value={email}
-                  onChange={setEmail}
-                  autoComplete="email"
-                  icon={<Mail className="h-4 w-4" />}
-                  required
-                />
-
-                <DarkField
-                  id="phone"
-                  label="Phone (optional)"
-                  type="tel"
-                  value={phone}
-                  onChange={setPhone}
-                  autoComplete="tel"
-                  icon={<Phone className="h-4 w-4" />}
-                />
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="regPassword"
-                      className="block text-sm font-medium text-zinc-300"
-                    >
-                      Password <span className="text-amber-400">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="regPassword"
-                        type={showRegPassword ? "text" : "password"}
-                        value={regPassword}
-                        onChange={(e) => setRegPassword(e.target.value)}
-                        autoComplete="new-password"
-                        required
-                        className="h-11 w-full rounded-xl border border-white/10 bg-zinc-950/90 pr-10 pl-3.5 text-sm text-white focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowRegPassword((prev) => !prev)}
-                        aria-label={
-                          showRegPassword ? "Hide password" : "Show password"
-                        }
-                        className="absolute top-1/2 right-3 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
-                      >
-                        {showRegPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <DarkField
-                    id="confirmPassword"
-                    label="Confirm password"
-                    type={showRegPassword ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={setConfirmPassword}
-                    autoComplete="new-password"
-                    required
-                    passwordMatchState={passwordConfirmationState}
-                  />
-                </div>
-
-                <TurnstileWidget
-                  onVerify={setTurnstileToken}
-                  resetKey={turnstileResetKey}
-                />
-
-                <button
-                  type="submit"
-                  disabled={isBusy}
-                  className="mt-2 h-12 w-full rounded-xl bg-amber-400 px-5 text-sm font-semibold text-zinc-950 shadow-lg shadow-amber-500/15 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {loading ? "Creating account..." : "Create account"}
-                </button>
-              </form>
-
-              <p className="mt-6 text-center text-sm text-zinc-400">
-                Already have an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => switchMode("login")}
-                  className="font-medium text-amber-400 underline underline-offset-4 transition hover:text-amber-300"
-                >
-                  Sign in
-                </button>
-              </p>
             </div>
           )}
         </div>

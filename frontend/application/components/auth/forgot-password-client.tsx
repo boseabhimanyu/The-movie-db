@@ -182,8 +182,9 @@ export default function ForgotPasswordClient() {
               </div>
 
               <TurnstileWidget
-                onVerify={setTurnstileToken}
-                resetKey={turnstileResetKey}
+            onVerify={setTurnstileToken}
+            onExpire={() => setTurnstileToken("")}
+            resetKey={turnstileResetKey}
               />
 
               <button

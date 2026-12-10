@@ -793,29 +793,29 @@ export default function ProfileFormRoot({ user }: ProfileFormProps) {
             </section>
 
             {/* Bottom Action Strip */}
-            <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-zinc-900/70 px-5 py-4 backdrop-blur-md">
-              <p className="text-xs text-zinc-400">
-                Changes apply immediately to your profile.
-              </p>
+            <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-zinc-900/70 px-4 py-4 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
+  <p className="text-xs text-zinc-400">
+    Changes apply immediately to your profile.
+  </p>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-amber-400 px-5 text-xs font-semibold text-zinc-950 shadow-lg shadow-amber-500/15 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    Save Profile
-                  </>
-                )}
-              </button>
-            </div>
+  <button
+    type="submit"
+    disabled={loading}
+    className="inline-flex h-10 w-full shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-amber-400 px-5 text-xs font-semibold text-zinc-950 shadow-lg shadow-amber-500/15 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+  >
+    {loading ? (
+      <>
+        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+        Saving...
+      </>
+    ) : (
+      <>
+        <Check className="h-3.5 w-3.5 shrink-0" />
+        Save Profile
+      </>
+    )}
+  </button>
+</div>
           </form>
         </div>
       </div>

@@ -29,7 +29,7 @@ const TURNSTILE_SITE_KEY =
 interface TurnstileWidgetProps {
   onVerify: (token: string) => void;
   onExpire?: () => void;
-  /** Increment this counter to force-reset the widget after a failed submit or mode switch */
+  /** Increment this counter ONLY after a backend submission consumes the token */
   resetKey?: number;
   className?: string;
 }
@@ -44,6 +44,7 @@ export default function TurnstileWidget({
   const widgetIdRef = useRef<string | null>(null);
   const onVerifyRef = useRef(onVerify);
   const onExpireRef = useRef(onExpire);
+  const lastResetKeyRef = useRef(resetKey);
   const [scriptLoaded, setScriptLoaded] = useState(false);
 
   useEffect(() => {
@@ -74,6 +75,8 @@ export default function TurnstileWidget({
     }
 
     container.innerHTML = "";
+    lastResetKeyRef.current = resetKey;
+
     widgetIdRef.current = turnstile.render(container, {
       sitekey: TURNSTILE_SITE_KEY,
       theme: "dark",
@@ -98,11 +101,13 @@ export default function TurnstileWidget({
         widgetIdRef.current = null;
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scriptLoaded]);
 
-  // Reset widget whenever resetKey increments
+  // Reset widget ONLY when resetKey changes after initial mount
   useEffect(() => {
-    if (resetKey === 0) return;
+    if (resetKey === lastResetKeyRef.current) return;
+    lastResetKeyRef.current = resetKey;
     onVerifyRef.current("");
     if (widgetIdRef.current && window.turnstile) {
       try {
