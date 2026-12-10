@@ -10,6 +10,7 @@ import (
 	"movie-app/apperrors"
 	"movie-app/config"
 	"movie-app/dto"
+	"movie-app/security"
 	"movie-app/services"
 
 	"github.com/gin-gonic/gin"
@@ -39,6 +40,29 @@ func NewAuthHandler(
 	}
 }
 
+func (h *AuthHandler) verifyTurnstileToken(c *gin.Context, token string) bool {
+	ok, err := security.VerifyTurnstile(
+		c.Request.Context(),
+		h.config.TurnstileSecretKey,
+		token,
+		c.ClientIP(),
+	)
+	if err != nil {
+		log.Printf("Turnstile verification error: %v", err)
+		c.JSON(http.StatusBadGateway, gin.H{
+			"error": "verification service unavailable, please try again",
+		})
+		return false
+	}
+	if !ok {
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "bot verification failed",
+		})
+		return false
+	}
+	return true
+}
+
 // Register handles public customer registration.
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req dto.RegisterRequest
@@ -47,6 +71,10 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "invalid request body",
 		})
+		return
+	}
+
+	if !h.verifyTurnstileToken(c, req.TurnstileToken) {
 		return
 	}
 
@@ -155,6 +183,10 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "invalid request body",
 		})
+		return
+	}
+
+	if !h.verifyTurnstileToken(c, req.TurnstileToken) {
 		return
 	}
 
@@ -831,6 +863,10 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "email or username is required",
 		})
+		return
+	}
+
+	if !h.verifyTurnstileToken(c, req.TurnstileToken) {
 		return
 	}
 

@@ -8,12 +8,13 @@ import (
 // RegisterRequest contains the allowed fields
 // for public customer registration.
 type RegisterRequest struct {
-	FirstName string `json:"firstName"`
-	LastName  string `json:"lastName"`
-	Username  string `json:"username"`
-	Email     string `json:"email"`
-	Phone     string `json:"phone"`
-	Password  string `json:"password"`
+	FirstName      string `json:"firstName"`
+	LastName       string `json:"lastName"`
+	Username       string `json:"username"`
+	Email          string `json:"email"`
+	Phone          string `json:"phone"`
+	Password       string `json:"password"`
+	TurnstileToken string `json:"turnstileToken"`
 }
 
 // ChangePasswordRequest contains the current password
@@ -24,8 +25,9 @@ type ChangePasswordRequest struct {
 }
 
 type LoginRequest struct {
-	Identifier string `json:"identifier"`
-	Password   string `json:"password"`
+	Identifier     string `json:"identifier"`
+	Password       string `json:"password"`
+	TurnstileToken string `json:"turnstileToken"`
 }
 
 type LoginResult struct {
@@ -65,7 +67,8 @@ type VerifyEmailRequest struct {
 }
 
 type ForgotPasswordRequest struct {
-	Identifier string `json:"identifier" binding:"required"`
+	Identifier     string `json:"identifier" binding:"required"`
+	TurnstileToken string `json:"turnstileToken"`
 }
 
 type ResetPasswordRequest struct {
