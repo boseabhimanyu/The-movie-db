@@ -1,3 +1,4 @@
+import { useId } from "react";
 import Link from "next/link";
 
 interface CineDBLogoProps {
@@ -27,16 +28,18 @@ export default function CineDBLogo({
   href = "/",
   size = "md",
   variant = "full",
-  instanceId = "default",
+  instanceId,
   className = "",
 }: CineDBLogoProps) {
+  const reactId = useId().replace(/:/g, "");
+  const uid = instanceId ?? reactId;
   const dimensions = SIZE_CLASSES[size][variant];
 
-  const goldPrimaryId = `cinedb-${instanceId}-goldPrimary`;
-  const goldFoldId = `cinedb-${instanceId}-goldFold`;
-  const reelGoldId = `cinedb-${instanceId}-reelGold`;
-  const filmStripGoldId = `cinedb-${instanceId}-filmStripGold`;
-  const wordmarkGoldId = `cinedb-${instanceId}-wordmarkGold`;
+  const goldPrimaryId = `cinedb-${uid}-goldPrimary`;
+  const goldFoldId = `cinedb-${uid}-goldFold`;
+  const reelGoldId = `cinedb-${uid}-reelGold`;
+  const filmStripGoldId = `cinedb-${uid}-filmStripGold`;
+  const wordmarkGoldId = `cinedb-${uid}-wordmarkGold`;
 
   const viewBox = variant === "icon" ? "25 10 460 460" : "0 0 1780 480";
 

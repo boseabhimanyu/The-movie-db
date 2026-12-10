@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { CreditPerson } from "./types";
 
@@ -61,6 +61,7 @@ function CastCard({ person }: { person: CastMember }) {
   return (
     <Link
       href={href}
+      prefetch={false}
       className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/75 transition hover:-translate-y-1 hover:border-amber-400/50 hover:bg-zinc-950"
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-800">
@@ -93,8 +94,56 @@ function CastCard({ person }: { person: CastMember }) {
   );
 }
 
+function AnimatedCastChunk({
+  chunk,
+  chunkStartIndex,
+  isExpanded,
+}: {
+  chunk: CastMember[];
+  chunkStartIndex: number;
+  isExpanded: boolean;
+}) {
+  const [entered, setEntered] = useState(false);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setEntered(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const show = isExpanded && entered;
+
+  return (
+    <div
+      aria-hidden={!show}
+      className={`grid transition-[grid-template-rows,opacity] duration-500 ease-in-out ${
+        show
+          ? "grid-rows-[1fr] opacity-100"
+          : "pointer-events-none grid-rows-[0fr] opacity-0"
+      }`}
+    >
+      <div className="overflow-hidden">
+        <div
+          className={`grid grid-cols-2 gap-4 pt-4 transition-transform duration-500 ease-in-out sm:grid-cols-3 md:grid-cols-5 ${
+            show ? "translate-y-0" : "-translate-y-3"
+          }`}
+        >
+          {chunk.map((person, idx) => (
+            <CastCard
+              key={`${person.traktId || person.slug || person.name}-${
+                chunkStartIndex + idx
+              }`}
+              person={person}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function MovieCastSection({ cast }: MovieCastSectionProps) {
   const [visibleCount, setVisibleCount] = useState(STEP_SIZE);
+  const [mountedCount, setMountedCount] = useState(STEP_SIZE);
 
   const extraChunks = useMemo(() => {
     if (!cast || cast.length <= STEP_SIZE) return [];
@@ -113,7 +162,11 @@ export default function MovieCastSection({ cast }: MovieCastSectionProps) {
   const canLoadLess = shownCount > STEP_SIZE;
 
   function handleLoadMore() {
-    setVisibleCount((prev) => Math.min(prev + STEP_SIZE, cast.length));
+    setVisibleCount((prev) => {
+      const next = Math.min(prev + STEP_SIZE, cast.length);
+      setMountedCount((m) => Math.max(m, next));
+      return next;
+    });
   }
 
   function handleLoadLess() {
@@ -148,38 +201,18 @@ export default function MovieCastSection({ cast }: MovieCastSectionProps) {
         ))}
       </div>
 
-      {/* Smooth Slide-Down / Slide-Up Chunks of 10 */}
+      {/* Smooth Slide-Down / Slide-Up Chunks of 10 (Mounted On Demand) */}
       {extraChunks.map((chunk, chunkIdx) => {
         const chunkStartIndex = STEP_SIZE + chunkIdx * STEP_SIZE;
-        const isChunkVisible = shownCount > chunkStartIndex;
+        if (chunkStartIndex >= mountedCount) return null;
 
         return (
-          <div
+          <AnimatedCastChunk
             key={`cast-chunk-${chunkIdx}`}
-            aria-hidden={!isChunkVisible}
-            className={`grid transition-[grid-template-rows,opacity] duration-500 ease-in-out ${
-              isChunkVisible
-                ? "grid-rows-[1fr] opacity-100"
-                : "pointer-events-none grid-rows-[0fr] opacity-0"
-            }`}
-          >
-            <div className="overflow-hidden">
-              <div
-                className={`grid grid-cols-2 gap-4 pt-4 transition-transform duration-500 ease-in-out sm:grid-cols-3 md:grid-cols-5 ${
-                  isChunkVisible ? "translate-y-0" : "-translate-y-3"
-                }`}
-              >
-                {chunk.map((person, idx) => (
-                  <CastCard
-                    key={`${person.traktId || person.slug || person.name}-${
-                      chunkStartIndex + idx
-                    }`}
-                    person={person}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
+            chunk={chunk}
+            chunkStartIndex={chunkStartIndex}
+            isExpanded={shownCount > chunkStartIndex}
+          />
         );
       })}
 

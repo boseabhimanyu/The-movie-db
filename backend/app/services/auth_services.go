@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"regexp"
 	"strings"
@@ -164,11 +165,9 @@ func (s *AuthService) RegisterUser(
 	}
 
 	if s.emailVerificationService != nil {
-		go func(uid string) {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			_ = s.emailVerificationService.SendVerification(bgCtx, uid)
-		}(user.ID.Hex())
+		if err := s.emailVerificationService.SendVerification(ctx, user.ID.Hex()); err != nil {
+			log.Printf("RegisterUser: failed to send verification email to user %s: %v", user.ID.Hex(), err)
+		}
 	}
 
 	user.PopulateAuthFlags()
